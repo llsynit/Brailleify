@@ -8,6 +8,10 @@ import os, shutil
 import tempfile
 #from bs4 import BeautifulSoup
 import shutil
+import logging
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 
 
@@ -29,7 +33,7 @@ import sys
 multipart_fields = {}
 
 if len(sys.argv) < 2:
-    print("Usage: python docker-post-nd2020.py <filename_without_extension> [port]")
+    logger.error("Usage: python docker-post-pip.py <filename_without_extension> [port]")
     sys.exit(1)
 
 base_name = sys.argv[1]
@@ -38,7 +42,7 @@ ff = f"{base_name}.html"
 file = os.path.join(os.getcwd(), ff)
 
 if not os.path.exists(file):
-    print(f"Error: File {file} does not exist.")
+    logger.error(f"Error: File {file} does not exist.")
     sys.exit(1)
 
 
@@ -81,27 +85,27 @@ job_docker3 = f"""
 
 jobRequest_file_obj = tempfile.NamedTemporaryFile(suffix=".xml")
 file_obj = tempfile.NamedTemporaryFile(suffix=".zip")
-print(file_obj)
+logger.debug(file_obj)
 context_path = file_obj.name
-print("context name")
-print(context_path)
+logger.debug("context name")
+logger.debug(context_path)
 
 temp_path = create_temporary_copy(file)
 
 
 temp = create_temporary_copy2(file, ff)
 
-print("temp patj")
-print(temp)
+logger.debug("temp patj")
+logger.debug(temp)
 
 with zipfile.ZipFile(context_path, 'w') as archive:
     archive.write(str(temp), ff, compress_type=zipfile.ZIP_DEFLATED)
 
 
-print('context_path')
-print(context_path)
+logger.debug('context_path')
+logger.debug(context_path)
 context_file = open(context_path, 'rb')
-print(context_file)
+logger.debug(context_file)
 
 
 
@@ -123,12 +127,12 @@ multipart_fields["job-data"] = ('context.zip', context_file, 'application/zip')
 multipart_fields["job-request"] = ('jobRequest.xml', jobRequest_file, 'application/xml')
 multipart = MultipartEncoder(fields=multipart_fields)
 
-print(multipart_fields)
+logger.debug(multipart_fields)
 
 import time
 
 response = requests.post(f"http://127.0.0.1:{port}/ws/jobs", data=multipart, headers={"Content-Type": multipart.content_type})
-print(str(response.content, 'utf-8'))
+logger.debug(str(response.content, 'utf-8'))
 
 # Extract Job ID
 ns = {'ns': 'http://www.daisy.org/ns/pipeline/data'}
@@ -142,7 +146,7 @@ except Exception as e:
     job_id = xml_resp.attrib.get("id")
 
 if job_id:
-    print(f"Extracted Job ID: {job_id}")
+    logger.info(f"Extracted Job ID: {job_id}")
     url = f"http://127.0.0.1:{port}/ws/jobs/{job_id}"
     
     while True:
@@ -154,7 +158,7 @@ if job_id:
             xml_status = ElementTree.XML(resp_str.split("?>")[-1].encode('utf-8'))
             
         status = xml_status.attrib.get("status")
-        print(f"Job status: {status}")
+        logger.info(f"Job status: {status}")
         
         if status == "SUCCESS":
             results = xml_status.xpath(".//ns:result", namespaces=ns)
@@ -162,12 +166,20 @@ if job_id:
             for res in results:
                 href = res.attrib.get("href")
                 if href and href.endswith(expected_pef):
-                    print(f"Result link: {href}")
+                    logger.info(f"Result link: {href}")
+                    logger.info(f"Downloading result to {expected_pef}...")
+                    res_content = requests.get(href)
+                    if res_content.status_code == 200:
+                        with open(os.path.join(os.getcwd(), expected_pef), 'wb') as pef_file:
+                            pef_file.write(res_content.content)
+                        logger.info("Download completed.")
+                    else:
+                        logger.error(f"Failed to download result, status code: {res_content.status_code}")
             break
         elif status in ["ERROR", "FAIL", "FAILED"]:
-            print("Job failed.")
+            logger.error("Job failed.")
             break
             
         time.sleep(2)
 else:
-    print("Failed to extract job ID.")
+    logger.error("Failed to extract job ID.")

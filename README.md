@@ -1,4 +1,4 @@
-# DAISY Pipeline HTML to PEF Processor
+# Brailleify
 
 This tool automates the submission and tracking of HTML to Braille (PEF) conversion jobs using a local DAISY Pipeline 2 instance API. 
 
@@ -41,9 +41,10 @@ Creating virtual environment in venv...
 Activating virtual environment...
 Installing requirements...
 Running script...
-Extracted Job ID: 2721531a-81b9-44cf-8fca-03a459029e08
-Job status: RUNNING
-Job status: RUNNING
-Job status: SUCCESS
-Result link: http://127.0.0.1:8484/ws/jobs/2721531a-81b9-44cf.../handout.pef
+2026-04-15 10:30:00,000 - INFO - Extracted Job ID: 2721531a-81b9-44cf-8fca-03a459029e08
+2026-04-15 10:30:02,000 - INFO - Job status: RUNNING
+2026-04-15 10:30:04,000 - INFO - Job status: SUCCESS
+2026-04-15 10:30:04,000 - INFO - Result link: http://127.0.0.1:8484/ws/jobs/2721531a-81b9-44cf.../handout.pef
+2026-04-15 10:30:05,000 - INFO - Downloading result to handout.pef...
+2026-04-15 10:30:05,000 - INFO - Download completed.
 ``` 

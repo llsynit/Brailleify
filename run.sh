@@ -27,7 +27,7 @@ fi
 
 # Execute the python script with the provided arguments
 echo "Running script..."
-python docker-post-pip.py "$@"
+python brailleify.py "$@"
 
 # Deactivate after running
 deactivate
