@@ -15,7 +15,7 @@ If you are missing the Python packages (`requests`, `requests-toolbelt`, `lxml`)
 ## How It Works
 
 1. **Virtual Environment Setup:** The `run.sh` wrapper checks for an existing virtual environment (`venv`). It creates one and installs all packages listed in `requirements.txt` quietly if one does not exist.
-2. **Dynamic Packaging:** The script (`docker-post-pip.py`) creates a dynamic XML job request targeting `html-to-pef` and binds your local HTML file into a zipped multipart payload.
+2. **Dynamic Packaging:** The script (`brailleify.py`) creates a dynamic XML job request targeting `html-to-pef` and binds your local HTML file into a zipped multipart payload.
 3. **Execution & Polling:** The system fires an HTTP POST to start the conversion process. It then continuously polls `http://127.0.0.1:8484/ws/jobs/{id}` every 2 seconds.
 4. **Resolution:** Upon success, parsing logic scans the final results and echoes back the URL pointing to your newly created `.pef` braille file.
 
