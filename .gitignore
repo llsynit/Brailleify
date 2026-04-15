@@ -1,2 +1,19 @@
 *.html
 *.docx
+
+
+
+# Build files
+dist/
+build/
+
+# Env files
+.env
+
+# OS files
+.DS_Store
+
+# Logs
+*.log
+
+venv/
