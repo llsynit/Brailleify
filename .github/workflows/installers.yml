@@ -84,8 +84,6 @@ jobs:
           distribution: zulu
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          build-root-directory: brailleify-installer
       - name: Install Rosetta
         if: matrix.arch == 'x64'
         run: /usr/sbin/softwareupdate --install-rosetta --agree-to-license
@@ -140,8 +138,6 @@ jobs:
           distribution: zulu
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          build-root-directory: brailleify-installer
       - name: Check WiX Toolset
         shell: pwsh
         run: |
