@@ -13,13 +13,11 @@ Statped's service that converts books to PEF.
 | `post-processing.xsl` | Written for Brailleify: the clean-up that bok_to_pef's `prepare_for_pef.py` does with BeautifulSoup after each stylesheet (see the comment in the file). |
 | `braille.scss` | Statped's braille style sheet, passed to `html-to-pef`. |
 
-Changed in Brailleify:
+The Statped files are unchanged. Brailleify adds one file of its own:
 
-- `braille.scss`, double line spacing: double spacing starts with the first table of contents.
-  The title page is now single-spaced (it inherited `line-height: 2` from `body`, although it
-  was meant to be left out), and the generated tables of contents are now double-spaced (the
-  Pipeline inserts them as children of `html`, not `body`, so they didn't inherit it). Marked
-  "Changed in Brailleify" in the file.
+| File | What it does |
+| :-- | :-- |
+| `double-line-spacing.scss` | Only when double line spacing is passed as a parameter (`line-spacing: double`), this rule is added to the end of a temporary working copy of `braille.scss` for that conversion. Statped's requirement is that double spacing starts with the first table of contents, but with `braille.scss` alone the generated tables of contents stay single-spaced: the Pipeline inserts them as children of `html`, not `body`. This file gives them double spacing. The conversion log says when it's used. |
 
 The stylesheets run in the order above, each followed by `post-processing.xsl`, as in
 `prepare_for_pef.py`. The `html-to-pef` options are the ones bok_to_pef uses by default (see

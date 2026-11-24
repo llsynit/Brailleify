@@ -400,9 +400,15 @@ Size: S–M each.
     of the Pipeline's default style sheets and of Statped's `braille.scss`. In the PEF, double
     spacing is `rowgap="4"` on the rows (one empty line after each).
   - Double spacing starts with the first table of contents (Statped's requirement). Statped's
-    `braille.scss` got this wrong in two ways, fixed in Brailleify's copy: the title page
-    inherited double spacing from `body` (it's now single), and the generated tables of contents,
-    which the Pipeline inserts under `html` rather than `body`, were single (they're now double).
+    `braille.scss` is kept unchanged. With it alone, the generated tables of contents stay
+    single-spaced, because the Pipeline inserts them under `html` rather than `body`. So when
+    double spacing is passed as a parameter, Brailleify adds one rule (in
+    `double-line-spacing.scss`) to the end of a temporary working copy of `braille.scss` for
+    that conversion; it only double-spaces the tables of contents. The conversion log says so. If the Pipeline doesn't support `line-spacing`, the log
+    says double spacing wasn't applied; and if the PEF ends up with no double-spaced rows, the log
+    has a warning.
+  - The title page is as in the original: it inherits double spacing from `body`, although
+    `braille.scss` leaves it out of the double-spacing rule.
   - Open question: `braille.scss` also tries to keep the braille-edition notes
     (`.braille-specific-info`, "Merknad til punktskriftutgaven") and the back matter (such as the
     colophon) single-spaced, but they inherit double spacing from `body` too. They come after the

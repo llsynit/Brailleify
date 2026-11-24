@@ -151,20 +151,6 @@ $include-em: true !default;
 		}
 	}
 
-	/* Changed in Brailleify: double line spacing starts with the first table of contents.
-	 * - The title page is single-spaced. Leaving it out of the rule above isn't enough, because
-	 *   it inherits line-height: 2 from body.
-	 * - The tables of contents are double-spaced. The Pipeline inserts the generated lists as
-	 *   children of html, not body, so they don't inherit line-height: 2 from body. */
-	.pef-titlepage {
-		line-height: 1;
-	}
-
-	#generated-document-toc,
-	#generated-volume-toc {
-		line-height: 2;
-	}
-
 	@page body:left {
 		margin-top: 1;
 	}

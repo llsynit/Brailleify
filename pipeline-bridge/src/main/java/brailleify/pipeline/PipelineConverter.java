@@ -92,9 +92,12 @@ public final class PipelineConverter {
 	private static final List<String> STATPED_STEPS = Arrays.asList(
 			"prepare-for-braille.xsl", "pre-processing.xsl", "add-table-classes.xsl", "insert-boilerplate.xsl");
 	private static final String STATPED_CLEAN_UP = "post-processing.xsl";
+	// The rule Brailleify adds to the working copy of braille.scss for double line spacing (see the file).
+	private static final String DOUBLE_LINE_SPACING_STYLE_SHEET = "double-line-spacing.scss";
 	private static final List<String> STATPED_FILES = Arrays.asList(
 			"prepare-for-braille.xsl", "pre-processing.xsl", "add-table-classes.xsl", "insert-boilerplate.xsl",
-			STATPED_CLEAN_UP, STATPED_STYLE_SHEET);
+			STATPED_CLEAN_UP, STATPED_STYLE_SHEET, DOUBLE_LINE_SPACING_STYLE_SHEET);
+	private static final String LINE_SPACING = "line-spacing";
 	// Options that insert-boilerplate.xsl also takes, so the title page matches the page size.
 	private static final List<String> BOILERPLATE_PARAMETERS = Arrays.asList("page-width", "page-height");
 
@@ -180,13 +183,14 @@ public final class PipelineConverter {
 				File dtbook = toDtbook(source.getAbsoluteFile(), work);
 				prog.accept(0.2);
 				out.accept("Converting DAISY XML to braille");
-				runScript("dtbook-to-pef", log, dtbook, null, pef, options, out, messages, p -> prog.accept(0.2 + 0.8 * p));
+				runScript("dtbook-to-pef", log, dtbook, null, null, pef, options, out, messages, p -> prog.accept(0.2 + 0.8 * p));
 			} else if (HTML.equals(route)) {
 				File styles = copyStatpedFiles(work);
 				File prepared = prepareForBraille(source.getAbsoluteFile(), work, styles, options, out);
 				prog.accept(0.2);
 				out.accept("Converting HTML to braille");
-				runScript("html-to-pef", log, prepared, new File(styles, STATPED_STYLE_SHEET), pef, options, out, messages,
+				runScript("html-to-pef", log, prepared, new File(styles, STATPED_STYLE_SHEET),
+						new File(styles, DOUBLE_LINE_SPACING_STYLE_SHEET), pef, options, out, messages,
 						p -> prog.accept(0.2 + 0.8 * p));
 			} else {
 				throw new IllegalArgumentException("Unknown conversion: " + route);
@@ -331,12 +335,34 @@ public final class PipelineConverter {
 	 * Options that the script doesn't have are passed as style sheet parameters if a style sheet
 	 * declares them, and otherwise left out. The conversion log starts with a report of this.
 	 */
-	private void runScript(String scriptId, ConversionLog log, File source, File stylesheet, File pef,
-			Map<String, String> options, Consumer<String> out, Consumer<String> jobMessages, DoubleConsumer progress)
-			throws IOException {
+	private void runScript(String scriptId, ConversionLog log, File source, File stylesheet,
+			File doubleLineSpacingStylesheet, File pef, Map<String, String> options, Consumer<String> out,
+			Consumer<String> jobMessages, DoubleConsumer progress) throws IOException {
 		Script loaded = scriptRegistry.getScript(scriptId).load();
 		Resolved resolved = resolveOptions(scriptId, loaded, stylesheet, options);
+		// Double line spacing: only when it's passed as a parameter and the Pipeline supports it.
+		// Then the rule that makes it start with the first table of contents is added to the
+		// working copy of braille.scss (a temporary file) for this conversion only.
+		boolean doubleLineSpacing = "double".equals(resolved.stylesheetParameters.get(LINE_SPACING));
+		List<String> lineSpacingNotes = new ArrayList<>();
+		if (doubleLineSpacing && doubleLineSpacingStylesheet != null && stylesheet != null) {
+			byte[] rule = Files.readAllBytes(doubleLineSpacingStylesheet.toPath());
+			String text = new String(rule, StandardCharsets.UTF_8).replaceFirst("^@charset \"UTF-8\";\\s*", "");
+			Files.write(stylesheet.toPath(), (System.lineSeparator() + text).getBytes(StandardCharsets.UTF_8),
+					java.nio.file.StandardOpenOption.APPEND);
+			lineSpacingNotes.add("Double line spacing: starts with the first table of contents (for this conversion, "
+					+ "the rule in " + doubleLineSpacingStylesheet.getName() + " was added to a working copy of "
+					+ stylesheet.getName() + "; the original is unchanged)");
+		} else if (doubleLineSpacing) {
+			lineSpacingNotes.add("Double line spacing: passed to the Pipeline as a style sheet parameter");
+		} else if ("double".equals(resolved.unsupported.get(LINE_SPACING))) {
+			lineSpacingNotes.add("Double line spacing was asked for, but DAISY Pipeline " + pipelineVersion
+					+ " doesn't support line-spacing for " + scriptId + ", so it wasn't applied");
+		}
 		for (String line : report(scriptId, loaded, stylesheet, resolved)) {
+			out.accept(line);
+		}
+		for (String line : lineSpacingNotes) {
 			out.accept(line);
 		}
 		// The job's own messages are in the Pipeline's log, so they only go to the caller.
@@ -389,6 +415,14 @@ public final class PipelineConverter {
 			}
 			try (InputStream in = results.iterator().next().read()) {
 				Files.copy(in, pef.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+			if (doubleLineSpacing) {
+				// In PEF, double spacing is rowgap="4" on the rows (one empty row after each).
+				String written = new String(Files.readAllBytes(pef.toPath()), StandardCharsets.UTF_8);
+				if (!written.contains("<row rowgap=\"4\"")) {
+					out.accept("Warning: double line spacing was asked for, but the PEF file has no double-spaced rows."
+							+ " DAISY Pipeline " + pipelineVersion + " may not support it for this document.");
+				}
 			}
 			progress.accept(1);
 		} finally {

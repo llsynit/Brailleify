@@ -1,0 +1,17 @@
+@charset "UTF-8";
+
+/* Brailleify: when double line spacing is passed as a parameter (line-spacing: double), this rule
+ * is added to the end of a working copy of Statped's braille.scss for that conversion. The
+ * original braille.scss is unchanged.
+ *
+ * Statped's requirement: double line spacing starts with the first table of contents.
+ *
+ * braille.scss gives line-height: 2 to body and its sections, and line-height: 1 to :root. The
+ * Pipeline inserts the generated tables of contents (#generated-document-toc and
+ * #generated-volume-toc) as children of html, not body, so they don't inherit double spacing.
+ * This style sheet gives them double spacing.
+ */
+#generated-document-toc,
+#generated-volume-toc {
+	line-height: 2;
+}
