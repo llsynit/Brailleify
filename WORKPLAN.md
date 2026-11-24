@@ -264,17 +264,25 @@ validate, export and emboss it as with any other braille file.
 
 Size: M.
 
-- [ ] Decide how `.odt` files are handled now that there are two engines: the Pipeline route
-  only, or a choice between the Pipeline and the existing Dotify route.
-- [ ] Route `.odt` files to the `PipelineConverter` from WP2, through the existing conversion
+- [x] Decide how `.odt` files are handled now that there are two engines: the Pipeline route
+  only, or a choice between the Pipeline and the existing Dotify route. **Decided for now: the
+  Pipeline converts `.odt` files whenever it's installed; otherwise Dotify does, as before.** All
+  other formats still go to Dotify.
+- [x] Route `.odt` files to the Pipeline converter from WP2, through the existing conversion
   and preview flow in [DotifyController.java](src/application/ui/preview/DotifyController.java).
-- [ ] Open the resulting PEF in the preview, as for other converted files.
+  Import, drag and drop, and opening an `.odt` file at start-up all go this way.
+- [ ] Open the resulting PEF in the preview, as for other converted files. (Uses the existing
+  code; the app produced the PEF, but the preview hasn't been checked on screen.)
 - [ ] Re-run the conversion when the `.odt` file changes, as Brailleify does for other source
-  files.
-- [ ] Show the conversion settings (dots, duplex, maximum sheets, capital letters) in the
-  existing options panel.
-- [ ] Show progress while converting, and a clear message if the conversion fails.
-- [ ] Translate the new labels into English, Swedish and Norwegian.
+  files. (Uses the existing file watcher and Apply button; not checked on screen.)
+- [x] Show the conversion settings in the existing options panel: braille code (Dutch 6-dot or
+  8-dot, English UEB grade 1 or 2), page width and height, both sides, maximum sheets per
+  volume ([PipelineOptions.java](src/application/ui/preview/PipelineOptions.java)). The defaults
+  are the bulktool's: Dutch 6-dot, 30 × 28, both sides, 36 sheets.
+- [x] Show progress while converting, and a clear message if the conversion fails (including
+  a check that the number fields contain whole numbers).
+- [x] Translate the new labels into English, Swedish and Norwegian. (The Swedish and Norwegian
+  texts should be checked by a native speaker.)
 - [ ] Check that edit, validate, export and emboss work on the converted file.
 - [ ] Check that printing gives the same braille as the bulktool's `.brf`. The bulktool uses
   table `DE_DE`, charset `IBM00858`, DOS line endings and padding. Find the matching table and
@@ -285,7 +293,13 @@ Size: M.
 
 Notes:
 
--
+- Tested: `./gradlew run` with a long Dutch `.odt` file converted it with the Pipeline
+  (30 × 28, duplex, Dutch 6-dot braille, 39 pages in one volume). Unit tests cover the options
+  ([PipelineOptionsTest](test/application/ui/preview/PipelineOptionsTest.java)).
+- A maximum of 10 sheets on a 39-page document gives volumes of 20 and 19 pages, so the volume
+  limit works.
+- Capital letters can't be switched off yet: the Pipeline's Dutch tables always mark them. That
+  was a variable of the bulktool's Dedicon style sheet (see WP2).
 
 ## WP4: Packaging and installers
 

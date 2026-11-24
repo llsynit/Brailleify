@@ -590,7 +590,13 @@ public class MainController {
 	}
 	
 	void openArgs(StartupDetails args) {
-		Platform.runLater(()->addTab(args.getFile().getName(), args));
+		File file = args.getFile();
+		if (file != null && file.getName().toLowerCase().endsWith(".odt")) {
+			// ODT files are converted to braille, as when they are imported.
+			Platform.runLater(()->selectTemplateAndOpen(file));
+		} else {
+			Platform.runLater(()->addTab(args.getFile().getName(), args));
+		}
 	}
 	
 	private Optional<Editor> getSelectedPreview() {

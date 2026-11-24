@@ -3,6 +3,7 @@ package application.ui.preview;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -42,6 +43,7 @@ import application.common.FeatureSwitch;
 import application.common.Singleton;
 import application.common.SupportedLocales;
 import application.l10n.Messages;
+import application.pipeline.PipelineEngine;
 import application.ui.template.TemplateView;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
@@ -91,6 +93,8 @@ public class DotifyController extends BorderPane implements Converter {
 	private BooleanProperty showOptions;
 	private BooleanProperty canRequestUpdate;
 	private String locale;
+	// True if the DAISY Pipeline converts the file (ODT files), instead of Dotify.
+	private final boolean usePipeline;
 
 	/**
 	 * Creates a new options controller.
@@ -113,6 +117,7 @@ public class DotifyController extends BorderPane implements Converter {
 		}
 		this.input = selected.getPath().toFile();
 		this.locale = tag;
+		this.usePipeline = PipelineOptions.handles(selected);
 		refreshRequested = false;
 		closing = false;
 		exeService = Executors.newWorkStealingPool();
@@ -437,9 +442,11 @@ public class DotifyController extends BorderPane implements Converter {
 				} else {
 					opts = getParams();
 				}
-				DotifyTaskBase dt;
+				Task<DotifyResult> dt;
 				String loc = Optional.ofNullable(opts.get(PRODUCT_LOCALE_KEY)).map(v->v.toString()).orElse(locale);
-				if (outputFile!=null) {
+				if (usePipeline && outputFile!=null) {
+					dt = new PipelineFileTask(annotatedInput, outputFile, opts);
+				} else if (outputFile!=null) {
 					dt = new DotifyFileTask(annotatedInput, outputFile, loc, outputFormat, opts);
 				} else if (outputFolder!=null) {
 					dt = new DotifyFileSetTask(annotatedInput, outputFolder, loc, outputFormat, opts);
@@ -466,7 +473,11 @@ public class DotifyController extends BorderPane implements Converter {
 								throw new AssertionError("Error in code");
 							}
 						}
-						setOptions(dr.getTaskSystem(), dr.getResults(), opts);
+						if (usePipeline) {
+							setPipelineOptions(opts);
+						} else {
+							setOptions(dr.getTaskSystem(), dr.getResults(), opts);
+						}
 						setRunning(1);
 						isRunning = false;
 						canRequestUpdate.set(true);
@@ -578,6 +589,46 @@ public class DotifyController extends BorderPane implements Converter {
 			return new DotifyResult(tl, makeTaskRunner(ts).runTasks(FileSetMaker.newInstance().create(inputFile, params), outputFile, "result."+outputFormat.getExtension(), tl));
 		}
 
+	}
+
+	/**
+	 * Shows the options for converting with the DAISY Pipeline.
+	 * @param prvOpts the previous options
+	 */
+	private void setPipelineOptions(Map<String, Object> prvOpts) {
+		Map<String, Object> ui = getParams();
+		clear();
+		values = new HashSet<>();
+		displayItems(Messages.LABEL_PIPELINE_CONVERSION.localize(), PipelineOptions.userOptions(), prvOpts);
+		setParams(ui);
+	}
+
+	/**
+	 * Converts an ODT file to PEF with the DAISY Pipeline, the way luisterpunt-bulktool does.
+	 */
+	private class PipelineFileTask extends Task<DotifyResult> {
+		private final AnnotatedFile inputFile;
+		private final File outputFile;
+		private final Map<String, Object> params;
+
+		PipelineFileTask(AnnotatedFile inputFile, File outputFile, Map<String, Object> params) {
+			this.inputFile = inputFile;
+			this.outputFile = outputFile;
+			this.params = new HashMap<>(params);
+		}
+
+		@Override
+		protected DotifyResult call() throws Exception {
+			if (vbox.getChildren().isEmpty()) {
+				Platform.runLater(()->setPipelineOptions(params));
+			}
+			Map<String, String> options = PipelineOptions.toPipelineOptions(params);
+			logger.info("About to convert " + inputFile.getPath() + " with the DAISY Pipeline, options " + options);
+			// Starts the Pipeline on first use, which takes a few seconds.
+			PipelineEngine.getInstance().convert(inputFile.getPath().toFile(), outputFile, options,
+					m->logger.fine(m), p->setRunning(Math.min(p, 0.99)));
+			return new DotifyResult(null, Collections.<RunnerResult>emptyList());
+		}
 	}
 
 	private static class DotifyResult {
