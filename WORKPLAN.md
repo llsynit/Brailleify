@@ -65,12 +65,13 @@ today, ready to preview, edit and emboss.
 - [ ] [WP1: Switch Brailleify to GPL-3.0](#wp1-switch-brailleify-to-gpl-30)
 - [ ] [WP2: Open an ODT file and convert it as luisterpunt-bulktool does](#wp2-open-an-odt-file-and-convert-it-as-luisterpunt-bulktool-does)
 - [ ] [WP3: Show the result the way Brailleify does now](#wp3-show-the-result-the-way-brailleify-does-now)
-- [ ] [WP4: Packaging and installers](#wp4-packaging-and-installers)
-- [ ] [WP5: Tests, documentation and credits](#wp5-tests-documentation-and-credits)
-- [ ] [WP6: More input formats (optional)](#wp6-more-input-formats-optional)
-- [ ] [WP7: More output formats (optional)](#wp7-more-output-formats-optional)
+- [ ] [WP4: Make the interface easier to understand](#wp4-make-the-interface-easier-to-understand)
+- [ ] [WP5: Packaging and installers](#wp5-packaging-and-installers)
+- [ ] [WP6: Tests, documentation and credits](#wp6-tests-documentation-and-credits)
+- [ ] [WP7: More input formats (optional)](#wp7-more-input-formats-optional)
+- [ ] [WP8: More output formats (optional)](#wp8-more-output-formats-optional)
 
-**Order:** WP1 → WP2 → WP3 → WP4 → WP5. WP6 and WP7 can follow a first release.
+**Order:** WP1 → WP2 → WP3 → WP4 → WP5 → WP6. WP7 and WP8 can follow a first release.
 
 The riskiest part is WP2's proof of concept and dependency step. If the Pipeline's built-in
 Dotify and Saxon can't sit alongside Brailleify's, the fallback is to run the Pipeline in a
@@ -251,7 +252,7 @@ Notes:
   Each conversion's log is copied to a temporary file and named in the error if it fails.
 - **Locale:** odt2daisy changes Java's default locale while it runs; the converter restores it
   in every case, so Brailleify's language isn't affected (tested).
-- **Size (for WP4):** the macOS installer grows from about 100 MB to 377 MB, and the app
+- **Size (for WP5):** the macOS installer grows from about 100 MB to 377 MB, and the app
   distribution zip from 41 MB to 271 MB.
 - **Default braille code (open):** the proof of concept's sample files are in English, so the
   PEF says `en-US` even with a Dutch table. Decide whether the braille code follows the
@@ -301,7 +302,43 @@ Notes:
 - Capital letters can't be switched off yet: the Pipeline's Dutch tables always mark them. That
   was a variable of the bulktool's Dedicon style sheet (see WP2).
 
-## WP4: Packaging and installers
+## WP4: Make the interface easier to understand
+
+Goal: make it obvious how to convert a document, open a braille file and print, without knowing
+what "Open" and "Import" mean in Brailleify.
+
+Size: M.
+
+- [x] Start screen: when no file is open, show large buttons to convert a document to braille
+  and to open a braille file, with a short explanation of each.
+- [x] Toolbar with Convert, Open and Print, always visible. Print is available when a braille
+  file is open.
+- [x] Plainer menu names: "Open braille file…", "Convert document to braille…", "Import braille
+  text file (.brf)…", "Print on embosser…", all directly in the File menu.
+- [x] Forgiving Open: if the user opens a document that isn't braille (such as `.odt`), convert
+  it instead of showing nothing.
+- [ ] Accessibility: clear labels for screen readers, keyboard shortcuts, and a working tab
+  order on the start screen and toolbar. (Labels, descriptions and shortcuts are in place; check
+  with a screen reader such as VoiceOver or NVDA.)
+- [x] Translate the new texts into Swedish and Norwegian. (To be checked by a native speaker.)
+- [x] Update the user guide ([docs/UserGuide.md](docs/UserGuide.md)).
+
+Notes:
+
+- File menu, top to bottom: Convert document to braille… (Ctrl/⌘+Shift+O), Open braille
+  file… (Ctrl/⌘+O), Print on embosser… (Ctrl/⌘+P); Save, Save As; Import braille text file
+  (.brf)…, Merge PEF-files…, Export; Close; Preferences; Quit. The shortcuts are the ones
+  Brailleify already had.
+- The start screen has no Print button, because there's nothing to print until a file is open;
+  it says so instead. "Convert a document to braille…" is the default button, so Enter starts it.
+- Open lists braille files, the files Brailleify can edit (text, HTML, XML, OBFL) and documents
+  it can convert. Documents that can only be converted (such as `.odt` and `.docx`) are
+  converted; text, HTML and XML still open in the editor, as before.
+- Checked by loading the main window offscreen: the start screen shows when no file is open,
+  the menu, toolbar and start screen texts are right, and Print is disabled until a file is
+  open. Not yet checked on screen.
+
+## WP5: Packaging and installers
 
 Size: M.
 
@@ -321,7 +358,7 @@ Notes:
 
 -
 
-## WP5: Tests, documentation and credits
+## WP6: Tests, documentation and credits
 
 Size: S.
 
@@ -335,7 +372,7 @@ Notes:
 
 -
 
-## WP6: More input formats (optional)
+## WP7: More input formats (optional)
 
 Size: S–M each.
 
@@ -348,7 +385,7 @@ Notes:
 
 -
 
-## WP7: More output formats (optional)
+## WP8: More output formats (optional)
 
 Size: S.
 

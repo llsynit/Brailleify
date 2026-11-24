@@ -16,6 +16,11 @@
 <?import javafx.scene.text.Font?>
 <?import javafx.scene.web.WebView?>
 <?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ToolBar?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
 
 <BorderPane fx:id="root" prefHeight="600.0" prefWidth="800.0" stylesheets="@main.css" xmlns="http://javafx.com/javafx/8.0.111" xmlns:fx="http://javafx.com/fxml/1" fx:controller="application.ui.MainController">
    <center>
@@ -23,7 +28,22 @@
          <items>
             <SplitPane fx:id="verticalSplitPane" dividerPositions="0.7" orientation="VERTICAL">
                <items>
-                  <TabPane fx:id="tabPane" tabClosingPolicy="SELECTED_TAB" />
+                  <StackPane>
+                     <children>
+                        <TabPane fx:id="tabPane" tabClosingPolicy="SELECTED_TAB" />
+                        <!-- Shown when no file is open -->
+                        <VBox fx:id="startScreen" styleClass="start-screen" alignment="CENTER" spacing="12.0">
+                           <children>
+                              <Label styleClass="start-title" text="%start-title" />
+                              <Button fx:id="startConvertButton" styleClass="start-button" mnemonicParsing="false" onAction="#showImportDialog" text="%start-convert" accessibleHelp="%start-convert-description" defaultButton="true" />
+                              <Label styleClass="start-description" text="%start-convert-description" wrapText="true" />
+                              <Button fx:id="startOpenButton" styleClass="start-button" mnemonicParsing="false" onAction="#showOpenDialog" text="%start-open" accessibleHelp="%start-open-description" />
+                              <Label styleClass="start-description" text="%start-open-description" wrapText="true" />
+                              <Label styleClass="start-hint" text="%start-print-hint" wrapText="true" />
+                           </children>
+                        </VBox>
+                     </children>
+                  </StackPane>
                   <TabPane tabClosingPolicy="SELECTED_TAB" side="TOP" fx:id="bottomToolsRoot" SplitPane.resizableWithParent="false">
                   <Tab text="%tab-problems" fx:id="validationTab"></Tab>
                   <Tab text="%tab-console" fx:id="consoleTab">
@@ -62,13 +82,25 @@
       </SplitPane>
    </center>
    <top>
+      <VBox>
+      <children>
       <MenuBar fx:id="topMenuBar" BorderPane.alignment="CENTER" useSystemMenuBar="false">
         <menus>
           <Menu mnemonicParsing="false" text="%menu-item-file">
             <items>
+              <MenuItem mnemonicParsing="false" onAction="#showImportDialog" text="%menu-item-import-document">
+                     <accelerator>
+                        <KeyCodeCombination alt="UP" code="O" control="UP" meta="UP" shift="DOWN" shortcut="DOWN" />
+                     </accelerator>
+                  </MenuItem>
               <MenuItem mnemonicParsing="false" onAction="#showOpenDialog" text="%menu-item-open">
                      <accelerator>
                         <KeyCodeCombination alt="UP" code="O" control="UP" meta="UP" shift="UP" shortcut="DOWN" />
+                     </accelerator>
+                  </MenuItem>
+                  <MenuItem fx:id="embossMenuItem" mnemonicParsing="false" onAction="#emboss" text="%menu-item-emboss">
+                     <accelerator>
+                        <KeyCodeCombination alt="UP" code="P" control="UP" meta="UP" shift="UP" shortcut="DOWN" />
                      </accelerator>
                   </MenuItem>
                   <SeparatorMenuItem mnemonicParsing="false" />
@@ -83,25 +115,12 @@
                       </accelerator>
                   </MenuItem>
                   <SeparatorMenuItem mnemonicParsing="false" />
-                  <Menu mnemonicParsing="false" text="%menu-item-import">
-                    <items>
-                      <MenuItem mnemonicParsing="false" onAction="#showImportDialog" text="%menu-item-import-document">
-                           <accelerator>
-                              <KeyCodeCombination alt="UP" code="O" control="UP" meta="UP" shift="DOWN" shortcut="DOWN" />
-                           </accelerator></MenuItem>
-                        <MenuItem mnemonicParsing="false" onAction="#showImportBrailleDialog" text="%menu-item-import-braille-document" />
-                        <SeparatorMenuItem mnemonicParsing="false" />
-                        <MenuItem mnemonicParsing="false" onAction="#showImportMergeDialog" text="%menu-item-merge-pef-files" />
-                    </items>
-                  </Menu>
+                  <MenuItem mnemonicParsing="false" onAction="#showImportBrailleDialog" text="%menu-item-import-braille-document" />
+                  <MenuItem mnemonicParsing="false" onAction="#showImportMergeDialog" text="%menu-item-merge-pef-files" />
                   <Menu fx:id="exportMenu" mnemonicParsing="false" text="%menu-item-export" >
                   	<items></items>
                   </Menu>
-                  <MenuItem fx:id="embossMenuItem" mnemonicParsing="false" onAction="#emboss" text="%menu-item-emboss">
-                     <accelerator>
-                        <KeyCodeCombination alt="UP" code="P" control="UP" meta="UP" shift="UP" shortcut="DOWN" />
-                     </accelerator>
-                  </MenuItem>
+                  <SeparatorMenuItem mnemonicParsing="false" />
                   <MenuItem fx:id="closeMenuItem" mnemonicParsing="false" onAction="#closeTab" text="%menu-item-close">
                      <accelerator>
                         <KeyCodeCombination alt="UP" code="W" control="UP" meta="UP" shift="UP" shortcut="DOWN" />
@@ -214,5 +233,20 @@
           </Menu>
         </menus>
       </MenuBar>
+      <ToolBar fx:id="toolBar" accessibleText="%accessible-text-toolbar">
+         <items>
+            <Button fx:id="toolbarConvertButton" mnemonicParsing="false" onAction="#showImportDialog" text="%toolbar-convert" accessibleHelp="%tooltip-toolbar-convert">
+               <tooltip><Tooltip text="%tooltip-toolbar-convert" /></tooltip>
+            </Button>
+            <Button fx:id="toolbarOpenButton" mnemonicParsing="false" onAction="#showOpenDialog" text="%toolbar-open" accessibleHelp="%tooltip-toolbar-open">
+               <tooltip><Tooltip text="%tooltip-toolbar-open" /></tooltip>
+            </Button>
+            <Button fx:id="toolbarPrintButton" mnemonicParsing="false" onAction="#emboss" text="%toolbar-print" accessibleHelp="%tooltip-toolbar-print">
+               <tooltip><Tooltip text="%tooltip-toolbar-print" /></tooltip>
+            </Button>
+         </items>
+      </ToolBar>
+      </children>
+      </VBox>
    </top>
 </BorderPane>

@@ -87,6 +87,7 @@ import javafx.event.EventHandler;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Menu;
@@ -107,6 +108,7 @@ import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.web.WebView;
 import javafx.stage.FileChooser;
 import javafx.stage.FileChooser.ExtensionFilter;
@@ -143,6 +145,9 @@ public class MainController {
 	@FXML private MenuItem refreshMenuItem;
 	@FXML private MenuItem openInBrowserMenuItem;
 	@FXML private MenuItem embossMenuItem;
+	@FXML private VBox startScreen;
+	@FXML private Button startConvertButton;
+	@FXML private Button toolbarPrintButton;
 	@FXML private CheckMenuItem showConverterMenuItem;
 	@FXML private CheckMenuItem showSearchMenuItem;
 	@FXML private CheckMenuItem showCharacterToolMenuItem;
@@ -186,6 +191,18 @@ public class MainController {
 	private final ExportActionMaker exportActions = ExportActionMaker.newInstance();
 
 	@FXML void initialize() {
+		// The start screen is shown when no file is open.
+		startScreen.visibleProperty().bind(Bindings.isEmpty(tabPane.getTabs()));
+		startScreen.visibleProperty().addListener((o, ov, nv)->{
+			if (nv) {
+				Platform.runLater(()->startConvertButton.requestFocus());
+			}
+		});
+		Platform.runLater(()->{
+			if (startScreen.isVisible()) {
+				startConvertButton.requestFocus();
+			}
+		});
 		toolsPane = new TabPane();
 		SplitPane.setResizableWithParent(toolsPane, false);
 		validationController = new ValidationController();
@@ -312,6 +329,7 @@ public class MainController {
 		refreshMenuItem.disableProperty().bind(noTabBinding);
 		openInBrowserMenuItem.disableProperty().bind(rootBindings.add(noTabBinding.or(urlProperty.isNull())));
 		embossMenuItem.disableProperty().bind(rootBindings.add(noTabExceptHelpBinding.or(canEmboss.not())));
+		toolbarPrintButton.disableProperty().bind(embossMenuItem.disableProperty());
 		zoomInMenuItem.disableProperty().bind(
 				Settings.getSettings().zoomLevelProperty().greaterThanOrEqualTo(ZOOM_IN_LIMIT)
 				.or(noTabBinding)
@@ -532,6 +550,13 @@ public class MainController {
 		return true;
 	}
 	
+	private static boolean hasExtension(File file, List<FormatDetails> formats) {
+		String name = file.getName().toLowerCase();
+		return formats.stream()
+				.flatMap(v->v.getExtensions().stream())
+				.anyMatch(ext->name.endsWith("." + ext.toLowerCase()));
+	}
+
 	private static String getExtension(String filename) {
 		int ix = filename.lastIndexOf('.');
 		if (ix<0) {
@@ -818,18 +843,24 @@ public class MainController {
     	Window stage = root.getScene().getWindow();
     	FileChooser fileChooser = new FileChooser();
     	fileChooser.setTitle(Messages.TITLE_OPEN_DIALOG.localize());
-		if (FeatureSwitch.OPEN_OTHER_TYPES.isOn()) {
-			List<FormatDetails> details = getDetails("pef", "xml", "text", "html", "xhtml", "obfl");
-			fileChooser.getExtensionFilters().add(toSupportedFilesExtensionFilter(details.stream()));
-			fileChooser.getExtensionFilters().addAll(toExtensionFilterList(details.stream()));
-		} else {
-			fileChooser.getExtensionFilters().add(new ExtensionFilter(Messages.EXTENSION_FILTER_FILE.localize("PEF"), "*.pef"));
-		}
+		List<FormatDetails> openable = FeatureSwitch.OPEN_OTHER_TYPES.isOn()
+				? getDetails("pef", "xml", "text", "html", "xhtml", "obfl")
+				: getDetails("pef");
+		// Documents that can only be converted, such as .odt, are listed too and converted when chosen.
+		List<FormatDetails> convertible = newImportFormatDetailsStream().collect(Collectors.toList());
+		fileChooser.getExtensionFilters().add(toSupportedFilesExtensionFilter(
+				Stream.concat(openable.stream(), convertible.stream())));
+		fileChooser.getExtensionFilters().addAll(toExtensionFilterList(openable.stream()));
+		fileChooser.getExtensionFilters().add(new ExtensionFilter(Messages.EXTENSION_FILTER_ALL_FILES.localize(), "*.*"));
     	Settings.getSettings().getLastOpenPath().ifPresent(v->fileChooser.setInitialDirectory(v));
     	File selected = fileChooser.showOpenDialog(stage);
     	if (selected!=null) {
     		Settings.getSettings().setLastOpenPath(selected.getParentFile());
-    		addTab(selected);
+    		if (!hasExtension(selected, openable) && hasExtension(selected, convertible)) {
+    			selectTemplateAndOpen(selected);
+    		} else {
+    			addTab(selected);
+    		}
     	}
     }
     

@@ -35,9 +35,18 @@ Under the **Model** drop-down, support for these key features are presented when
 ### Manage paper ###
 The `Manage paper` tab is used to define and manage custom paper formats.
 
-## Open a file ##
-To open a file, select the **Open...** menu option in the **File** menu. Brailleify supports 
-opening PEF-files and HTML-files for editing with preview and OBFL, XML and TXT for editing without preview.
+## Getting started ##
+When no file is open, Brailleify shows two buttons:
+
+ - **Convert a document to braille...** turns a document, such as a word processor file (.odt), into braille. See "Convert documents to braille" below.
+ - **Open a braille file...** opens a braille file (PEF) to view, edit and print.
+
+The same actions are always available in the toolbar (**Convert to braille**, **Open braille file**, **Print**) and in the **File** menu.
+
+## Open a braille file ##
+To open a braille file, click **Open braille file** in the toolbar, or select **Open braille file...** in the **File** menu.
+Brailleify supports opening PEF-files and HTML-files for editing with preview and OBFL, XML and TXT for editing without preview.
+If you choose a document that isn't braille, such as an .odt file, it is converted to braille instead.
 
 ### Library ###
 If you keep your PEF-files below a common folder, they can be found using the metadata supplied with the PEF-files.
@@ -46,9 +55,11 @@ For example by entering the title of a document.
 To do this, open the `Library` tab in the tools area by selecting the **Library** menu option in the **Window** menu. By default
 the "user home folder" is scanned, but it can be changed by clicking the `Select folder` button.
 
-## Import source documents ##
+## Convert documents to braille ##
 
-A source document is a document that isn't braille yet, but can be. To import source documents, use the menu item `Import/Source document...`. 
+A source document is a document that isn't braille yet, but can be. To convert one, click **Convert to braille** in the toolbar, or use the menu item `File/Convert document to braille...`.
+
+Word processor files (.odt) are converted with the DAISY Pipeline. The converter panel then offers the braille code (Dutch 6-dot by default), the page width and height (30 characters by 28 lines by default), printing on both sides, and the maximum number of sheets per volume (36 by default).
 
 When importing, a connection with the source document is maintained until the result is saved as a PEF-file. 
 This means that the import can be re-run if the source is changed or if an option is modified. If the source is modified, the import
@@ -62,7 +73,7 @@ must be re-run before the additional options show up.
 ### Import braille text files ###
 A braille text file is a text file containing line breaks and form feeds to indicate where lines and pages end. In addition,
 a small set of characters is used, essentially corresponding one-to-one with a braille cell. To import braille text
-files, use the menu item `Import/Braille text files...`.
+files, use the menu item `File/Import braille text file (.brf)...`.
 
 If you have a text file that is plain text, but _not_ braille, the above option should be used instead.
 
@@ -77,7 +88,7 @@ When saving a template, the currently set options are stored with the specified 
 When loading a template, set options are restored to their defaults before applying the template.
 
 ### Merge PEF-files ###
-A set of single volume PEF-files can be merged into a multi-volume PEF-file using the menu item `File/Import/Merge PEF-files`. All files selected in the import dialog will be included in the merged file. The identifier and file merge order can be configured in the dialog that appears after the files have been chosen.
+A set of single volume PEF-files can be merged into a multi-volume PEF-file using the menu item `File/Merge PEF-files...`. All files selected in the import dialog will be included in the merged file. The identifier and file merge order can be configured in the dialog that appears after the files have been chosen.
 
 ## Exporting ##
 The available export commands depend on the file type in the selected editor. Currently, only PEF-files has export commands, but export commands for other file formats may be added in the future.
@@ -90,7 +101,7 @@ Exporting a PEF-file as text can be done by using the menu item `File/Export/Exp
 A PEF-file can be split into several files using the menu item `File/Export/Split PEF`. Select a folder where the resulting files should be stored. It is recommended that an empty folder is selected. Note that a folder might _appear_ empty when it's not because the dialog only displays folders.
 
 ## Embossing ##
-The menu item `Emboss` opens an emboss dialog. Review the document information to verify that you are embossing the correct document.
+Click **Print** in the toolbar, or use the menu item `File/Print on embosser...`, to open the emboss dialog. Review the document information to verify that you are embossing the correct document.
 
 To emboss a range of pages, a single volume or multiple copies, set the corresponding option.
 

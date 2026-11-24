@@ -18,3 +18,31 @@
 	-fx-pref-width: 40px;
 	-fx-pref-height: 40px;
 }
+/* Start screen, shown when no file is open */
+.start-screen {
+	-fx-background-color: -fx-background;
+	-fx-padding: 40px;
+}
+
+.start-title {
+	-fx-font-size: 20px;
+	-fx-font-weight: bold;
+	-fx-padding: 0 0 12px 0;
+}
+
+.start-button {
+	-fx-font-size: 16px;
+	-fx-pref-width: 380px;
+	-fx-padding: 10px 16px;
+}
+
+.start-description {
+	-fx-max-width: 380px;
+	-fx-padding: 0 0 16px 0;
+}
+
+.start-hint {
+	-fx-max-width: 380px;
+	-fx-font-style: italic;
+	-fx-text-fill: derive(-fx-text-base-color, 30%);
+}
