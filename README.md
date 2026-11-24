@@ -16,6 +16,7 @@ The installers are built from [brailleify-installer](brailleify-installer/). Fir
 ## Repository layout ##
  - The root folder holds the app (a Gradle project).
  - [brailleify-installer/](brailleify-installer/) builds the macOS, Windows and Linux installers.
+ - [pipeline-bridge/](pipeline-bridge/) converts ODT files to braille with the DAISY Pipeline. It's shipped in `lib/pipeline/` and loaded separately from the rest of the app.
  - [brailleify-python/](brailleify-python/) holds the Python script.
  - [.github/workflows/installers.yml](.github/workflows/installers.yml) builds and tests the installers on GitHub Actions on every push, and publishes a GitHub release when a `v<version>` tag is pushed.
 

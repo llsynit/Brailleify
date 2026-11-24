@@ -1,0 +1,38 @@
+// Converts ODT to PEF with odt2daisy and the DAISY Pipeline (see WORKPLAN.md, WP2).
+//
+// This module and its dependencies are kept off Brailleify's classpath. They are shipped in
+// lib/pipeline/ and loaded in a class loader of their own (application.pipeline.PipelineEngine),
+// because the Pipeline bundles its own versions of Dotify and braille-utils.
+plugins {
+	id 'java-library'
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	// rococoa (macOS text-to-speech) isn't on Maven Central and isn't needed for braille.
+	implementation('org.daisy.pipeline:assembly:1.15.5') {
+		exclude group: 'org.rococoa'
+	}
+}
+
+// odt2daisy and JODL aren't on Maven Central, so their sources are included (see third-party/README.md).
+def thirdParty = ['third-party/odt2daisy', 'third-party/JODL']
+sourceSets {
+	main {
+		java { srcDirs += thirdParty }
+		resources {
+			srcDirs += thirdParty
+			exclude '**/*.java'
+		}
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = 21
+	// The third-party sources are old and produce many warnings.
+	options.compilerArgs += ['-nowarn', '-Xlint:none']
+}

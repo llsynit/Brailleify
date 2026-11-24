@@ -30,9 +30,33 @@ javafx {
 	configurations = ['compileOnly', 'testImplementation']
 }
 
+// The ODT converter (pipeline-bridge) and the DAISY Pipeline. Kept off the classpath: shipped in
+// lib/pipeline/ and loaded in a class loader of their own by application.pipeline.PipelineEngine.
+configurations {
+	pipeline {
+		canBeConsumed = false
+		canBeResolved = true
+		attributes {
+			attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+			attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+			attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+		}
+	}
+}
+
+// Tells PipelineEngine where the converter's jars are when running from the build.
+def pipelinePath = { ["-Dbrailleify.pipeline.path=${configurations.pipeline.asPath}"] } as CommandLineArgumentProvider
+
 // Puts JavaFX on the classpath for './gradlew run' during development.
 tasks.named('run') {
 	classpath += configurations.compileClasspath
+	inputs.files(configurations.pipeline)
+	jvmArgumentProviders.add(pipelinePath)
+}
+
+tasks.named('test') {
+	inputs.files(configurations.pipeline)
+	jvmArgumentProviders.add(pipelinePath)
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -98,6 +122,8 @@ repositories {
 }
 
 dependencies {
+	pipeline project(':pipeline-bridge')
+
 	compileOnly 'org.osgi:org.osgi.service.component.annotations:1.5.1'
 
 	implementation ('org.daisy.braille:braille-utils.pef-tools:6.0.0') {
@@ -192,6 +218,9 @@ distributions {
             }
             from(file('installer/examples')) {
             	into 'examples'
+            }
+            from(configurations.pipeline) {
+            	into 'lib/pipeline'
             }
         }
     }
