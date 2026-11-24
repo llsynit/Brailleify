@@ -88,7 +88,7 @@ public final class PipelineEngine {
 			Class<?> type = loader.loadClass(CONVERTER_CLASS);
 			this.converter = type.getConstructor().newInstance();
 			this.convert = type.getMethod("convert", String.class, File.class, File.class, Map.class,
-					Consumer.class, DoubleConsumer.class);
+					Consumer.class, DoubleConsumer.class, Consumer.class);
 		} catch (InvocationTargetException e) {
 			throw new IOException("Could not start the DAISY Pipeline: " + e.getCause(), e.getCause());
 		} catch (ReflectiveOperationException e) {
@@ -133,18 +133,40 @@ public final class PipelineEngine {
 	 * @param route the kind of conversion
 	 * @param source the document (an ODT file for {@link Route#ODT}, an XHTML file for {@link Route#HTML})
 	 * @param pef the PEF file to write; it is replaced if it exists
-	 * @param options options for the Pipeline script (dtbook-to-pef or html-to-pef), for example
-	 *        {@code page-width}, {@code page-height} and {@code stylesheet-parameters}
-	 * @param messages receives progress messages, may be null
+	 * @param options options for the Pipeline (dtbook-to-pef or html-to-pef). Options the script
+	 *        doesn't have are passed as style sheet parameters if the style sheets declare them,
+	 *        and otherwise left out; the conversion log lists them.
+	 * @param messages receives progress messages and the conversion report, may be null
 	 * @param progress receives the progress from 0 to 1, may be null
-	 * @return the conversion log, a temporary file, or null if it couldn't be copied
+	 * @return the conversion log
 	 * @throws IOException if the conversion fails
 	 */
 	public File convert(Route route, File source, File pef, Map<String, String> options, Consumer<String> messages,
 			DoubleConsumer progress) throws IOException {
+		return convert(route, source, pef, options, messages, progress, null);
+	}
+
+	/**
+	 * Converts a document to PEF.
+	 *
+	 * @param route the kind of conversion
+	 * @param source the document
+	 * @param pef the PEF file to write; it is replaced if it exists
+	 * @param options options for the Pipeline
+	 * @param messages receives progress messages and the conversion report, may be null
+	 * @param progress receives the progress from 0 to 1, may be null
+	 * @param logs receives the conversion log file as soon as it's written, also when the
+	 *        conversion fails. The log is saved next to the source file
+	 *        ({@code <name>.conversion.log}), or in the Pipeline's log folder if that isn't
+	 *        possible. May be null.
+	 * @return the conversion log
+	 * @throws IOException if the conversion fails. The message ends with the location of the log.
+	 */
+	public File convert(Route route, File source, File pef, Map<String, String> options, Consumer<String> messages,
+			DoubleConsumer progress, Consumer<File> logs) throws IOException {
 		try {
 			return (File)convert.invoke(converter, route.id, source, pef,
-					options == null ? Collections.emptyMap() : options, messages, progress);
+					options == null ? Collections.emptyMap() : options, messages, progress, logs);
 		} catch (InvocationTargetException e) {
 			Throwable cause = e.getCause();
 			if (cause instanceof IOException) {

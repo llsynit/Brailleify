@@ -403,12 +403,16 @@ Size: S–M each.
     variables of the style sheets (the script's `css/default.scss` and Statped's `braille.scss`,
     read with the Pipeline's `CssAnalyzer`) as style sheet parameters, and anything else is left
     out and listed as not supported. So the HTML options are given as bok_to_pef gives them.
-  - Each conversion writes a log (in `brailleify-pipeline-logs` in the temporary folder, named
-    after the source file and the time; its location is shown in the console). It starts with a
-    report: the source, "Produced by DAISY Pipeline 1.15.5, script html-to-pef 10.0.1" (or
-    dtbook-to-pef 13.0.1), the style sheet, the script options, the style sheet parameters, and
-    what wasn't supported. Then the Pipeline's own log follows. The report also appears in the
-    console.
+  - Each conversion writes a log next to the source file, `<name>.conversion.log` (replaced by
+    the next conversion of the same file; if the folder isn't writable, it goes to
+    `brailleify-pipeline-logs` in the temporary folder). It's written also when the conversion
+    fails, at any step. It contains: the source, start time and Pipeline version; the steps;
+    the report ("Produced by DAISY Pipeline 1.15.5, script html-to-pef 10.0.1" or dtbook-to-pef
+    13.0.1, the style sheet, the script options, the style sheet parameters, what wasn't
+    supported); the result; the error with its stack trace if it failed; and the Pipeline's own
+    log. The report and the log's location also appear in the console.
+  - "Save conversion log…" in the converter panel saves a copy of the latest log anywhere. When
+    a conversion fails, the error message says where the log is and has a "Save log…" button.
   - With Pipeline 1.15.5, two of bok_to_pef's options are not supported and left out:
     `include-production-notes` (only in the Pipeline's `_legacy.scss`, which isn't used) and
     `skip-margin-top-of-page` (in none of the Pipeline's style sheets).

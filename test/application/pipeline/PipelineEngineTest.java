@@ -2,11 +2,14 @@ package application.pipeline;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -103,15 +106,43 @@ public class PipelineEngineTest {
 		List<String> messages = new ArrayList<>();
 		File pef = File.createTempFile("brailleify-test-", ".pef");
 		pef.deleteOnExit();
-		File log = PipelineEngine.getInstance().convert(Route.HTML, book, pef, statpedOptions("double"), messages::add, null);
+		List<File> logs = new ArrayList<>();
+		File log = PipelineEngine.getInstance().convert(Route.HTML, book, pef, statpedOptions("double"), messages::add, null, logs::add);
 		assertValidPef(pef);
+		// The log is saved next to the source file.
+		assertEquals(new File("test-files/863800.conversion.log").getAbsoluteFile(), log.getAbsoluteFile());
+		assertEquals(Collections.singletonList(log), logs);
 		String text = Files.readString(log.toPath());
+		assertTrue(text, text.contains("Result: SUCCESS"));
 		assertTrue(text, text.contains("Produced by DAISY Pipeline 1.15.5, script html-to-pef 10.0.1"));
 		assertTrue(text, text.contains("Not supported (left out): include-production-notes=true, skip-margin-top-of-page=true."));
 		assertTrue(text, text.contains("line-spacing=double"));
 		assertTrue(text, text.contains("===== DAISY Pipeline log ====="));
 		assertTrue("expected the report in the messages: " + messages,
 				messages.stream().anyMatch(m -> m.startsWith("Produced by DAISY Pipeline")));
+	}
+
+	@Test
+	public void writesALogWhenTheConversionFails() throws Exception {
+		File dir = Files.createTempDirectory("brailleify-test").toFile();
+		File broken = new File(dir, "broken.xhtml");
+		Files.writeString(broken.toPath(), "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>Not closed</body></html>");
+		File pef = new File(dir, "broken.pef");
+		List<File> logs = new ArrayList<>();
+		try {
+			PipelineEngine.getInstance().convert(Route.HTML, broken, pef, statpedOptions("single"), null, null, logs::add);
+			fail("expected the conversion to fail");
+		} catch (IOException e) {
+			File log = new File(dir, "broken.conversion.log");
+			assertTrue("expected the log's location in: " + e.getMessage(), e.getMessage().endsWith("Log: " + log));
+			assertEquals(Collections.singletonList(log), logs);
+			String text = Files.readString(log.toPath());
+			assertTrue(text, text.contains("Brailleify conversion of broken.xhtml"));
+			assertTrue(text, text.contains("DAISY Pipeline: 1.15.5"));
+			assertTrue(text, text.contains("Result: FAILED: Preparing for braille failed in prepare-for-braille.xsl"));
+			assertTrue(text, text.contains("===== Error ====="));
+			assertTrue(text, text.contains("(The Pipeline didn't run.)"));
+		}
 	}
 
 	private static int countPages(String pef) {

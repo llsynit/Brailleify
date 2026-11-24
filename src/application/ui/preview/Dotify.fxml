@@ -45,6 +45,19 @@
       				<Button fx:id="applyButton" mnemonicParsing="false" onAction="#requestRefresh" text="%button-apply" />
                </children>
             </HBox>
+            <!-- Shown for conversions with the DAISY Pipeline; enabled once a conversion log exists. -->
+            <HBox fx:id="logBox" alignment="CENTER_RIGHT" visible="false" managed="false">
+               <children>
+                  <Button fx:id="saveLogButton" mnemonicParsing="false" onAction="#saveConversionLog" text="%button-save-conversion-log" disable="true" accessibleHelp="%tooltip-save-conversion-log">
+                     <tooltip>
+                        <Tooltip text="%tooltip-save-conversion-log" />
+                     </tooltip>
+                  </Button>
+               </children>
+               <VBox.margin>
+                  <Insets top="10.0" />
+               </VBox.margin>
+            </HBox>
 				</children>
          <padding>
             <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />

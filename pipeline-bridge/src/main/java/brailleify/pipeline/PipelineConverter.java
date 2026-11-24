@@ -151,42 +151,73 @@ public final class PipelineConverter {
 	 *        for example {@code page-width}, {@code page-height} and {@code stylesheet-parameters}
 	 * @param messages receives the conversion's progress messages, may be null
 	 * @param progress receives the progress from 0 to 1, may be null
-	 * @return the conversion log, a temporary file
+	 * @param logs receives the conversion log file when it's written, also when the conversion
+	 *        fails, may be null
+	 * @return the conversion log
 	 * @throws IOException if the conversion fails. The message includes the errors reported by the
 	 *         Pipeline and the location of the log.
 	 */
 	public synchronized File convert(String route, File source, File pef, Map<String, String> options,
-			Consumer<String> messages, DoubleConsumer progress) throws IOException {
-		Consumer<String> out = messages != null ? messages : m -> {};
+			Consumer<String> messages, DoubleConsumer progress, Consumer<File> logs) throws IOException {
+		ConversionLog log = new ConversionLog(source.getAbsoluteFile(), pipelineVersion);
+		Consumer<String> out = log.tee(messages != null ? messages : m -> {});
 		DoubleConsumer prog = progress != null ? progress : p -> {};
-		if (!source.isFile()) {
-			throw new IOException("File not found: " + source);
-		}
-		File work = Files.createTempDirectory("brailleify-convert").toFile();
 		Thread thread = Thread.currentThread();
 		ClassLoader oldContext = thread.getContextClassLoader();
 		thread.setContextClassLoader(PipelineConverter.class.getClassLoader());
+		File work = null;
 		try {
+			for (String line : log.header()) {
+				out.accept(line);
+			}
+			if (!source.isFile()) {
+				throw new IOException("File not found: " + source);
+			}
+			work = Files.createTempDirectory("brailleify-convert").toFile();
 			prog.accept(0);
 			if (ODT.equals(route)) {
-				out.accept("Converting " + source.getName() + " to DAISY XML");
+				out.accept("Converting " + source.getName() + " to DAISY XML (odt2daisy)");
 				File dtbook = toDtbook(source.getAbsoluteFile(), work);
 				prog.accept(0.2);
 				out.accept("Converting DAISY XML to braille");
-				return runScript("dtbook-to-pef", source, dtbook, null, pef, options, out, p -> prog.accept(0.2 + 0.8 * p));
+				runScript("dtbook-to-pef", log, dtbook, null, pef, options, out, messages, p -> prog.accept(0.2 + 0.8 * p));
 			} else if (HTML.equals(route)) {
 				File styles = copyStatpedFiles(work);
 				File prepared = prepareForBraille(source.getAbsoluteFile(), work, styles, options, out);
 				prog.accept(0.2);
 				out.accept("Converting HTML to braille");
-				return runScript("html-to-pef", source, prepared, new File(styles, STATPED_STYLE_SHEET), pef, options, out,
+				runScript("html-to-pef", log, prepared, new File(styles, STATPED_STYLE_SHEET), pef, options, out, messages,
 						p -> prog.accept(0.2 + 0.8 * p));
 			} else {
 				throw new IllegalArgumentException("Unknown conversion: " + route);
 			}
+			log.succeeded(pef);
+			File file = log.write();
+			report(messages, "Conversion log: " + file);
+			if (logs != null) {
+				logs.accept(file);
+			}
+			return file;
+		} catch (IOException | RuntimeException e) {
+			log.failed(e);
+			File file = log.writeQuietly();
+			report(messages, "Conversion log: " + file);
+			if (logs != null && file != null) {
+				logs.accept(file);
+			}
+			String message = e instanceof IOException ? e.getMessage() : "The conversion failed: " + e;
+			throw new IOException(message + (file != null ? "\nLog: " + file : ""), e);
 		} finally {
 			thread.setContextClassLoader(oldContext);
-			deleteRecursively(work);
+			if (work != null) {
+				deleteRecursively(work);
+			}
+		}
+	}
+
+	private static void report(Consumer<String> messages, String line) {
+		if (messages != null) {
+			messages.accept(line);
 		}
 	}
 
@@ -289,8 +320,8 @@ public final class PipelineConverter {
 		try {
 			transformer.transform(new StreamSource(input), new StreamResult(output));
 		} catch (TransformerException e) {
-			String hint = input.getName().endsWith(".html") || input.getName().endsWith(".htm")
-					? " The HTML file must be well-formed XHTML." : "";
+			// The first step reads the source file itself.
+			String hint = input.getName().startsWith("step-") ? "" : " The HTML file must be well-formed XHTML.";
 			throw new IOException("Preparing for braille failed in " + name + ": " + e.getMessageAndLocation() + hint, e);
 		}
 	}
@@ -300,14 +331,16 @@ public final class PipelineConverter {
 	 * Options that the script doesn't have are passed as style sheet parameters if a style sheet
 	 * declares them, and otherwise left out. The conversion log starts with a report of this.
 	 */
-	private File runScript(String scriptId, File original, File source, File stylesheet, File pef,
-			Map<String, String> options, Consumer<String> out, DoubleConsumer progress) throws IOException {
+	private void runScript(String scriptId, ConversionLog log, File source, File stylesheet, File pef,
+			Map<String, String> options, Consumer<String> out, Consumer<String> jobMessages, DoubleConsumer progress)
+			throws IOException {
 		Script loaded = scriptRegistry.getScript(scriptId).load();
 		Resolved resolved = resolveOptions(scriptId, loaded, stylesheet, options);
-		List<String> report = report(original, scriptId, loaded, stylesheet, resolved);
-		for (String line : report) {
+		for (String line : report(scriptId, loaded, stylesheet, resolved)) {
 			out.accept(line);
 		}
+		// The job's own messages are in the Pipeline's log, so they only go to the caller.
+		Consumer<String> jobOut = jobMessages != null ? jobMessages : m -> {};
 		BoundScript.Builder script = new BoundScript.Builder(loaded)
 				.withInput("source", source)
 				.withOption("include-pef", "true");
@@ -332,7 +365,7 @@ public final class PipelineConverter {
 			MessageAccessor accessor = job.getMonitor().getMessageAccessor();
 			int last = -1;
 			while (runner.isAlive()) {
-				last = report(accessor, last, out);
+				last = report(accessor, last, jobOut);
 				progress.accept(accessor.getProgress().doubleValue());
 				try {
 					runner.join(POLL_INTERVAL_MS);
@@ -341,16 +374,14 @@ public final class PipelineConverter {
 					throw new IOException("The conversion was interrupted", e);
 				}
 			}
-			report(accessor, last, out);
-			File log = writeLog(original, report, job);
-			out.accept("Conversion log: " + log);
+			report(accessor, last, jobOut);
+			log.pipelineLog(job);
 			if (job.getStatus() != Job.Status.SUCCESS) {
 				StringBuilder errors = new StringBuilder();
 				for (Message m : accessor.getErrors()) {
 					errors.append("\n").append(m.getText());
 				}
-				throw new IOException("The conversion to braille failed (" + job.getStatus() + ")." + errors
-						+ (log != null ? "\nLog: " + log : ""));
+				throw new IOException("The conversion to braille failed (" + job.getStatus() + ")." + errors);
 			}
 			Collection<JobResult> results = job.getResults().getResults("pef");
 			if (results.isEmpty()) {
@@ -360,7 +391,6 @@ public final class PipelineConverter {
 				Files.copy(in, pef.toPath(), StandardCopyOption.REPLACE_EXISTING);
 			}
 			progress.accept(1);
-			return log;
 		} finally {
 			job.close();
 		}
@@ -378,27 +408,100 @@ public final class PipelineConverter {
 	}
 
 	/**
-	 * Writes the conversion log: Brailleify's report, then the Pipeline's log for the job. It's
-	 * saved in the Pipeline's log folder (org.daisy.pipeline.logdir), named after the source file.
+	 * The conversion log: what Brailleify did (including the report of the options), the result,
+	 * any error, and then the Pipeline's own log for the job.
+	 *
+	 * <p>It's saved next to the source file as {@code <name>.conversion.log}, replacing the log of
+	 * the previous conversion of the same file. If that folder isn't writable, it's saved in the
+	 * Pipeline's log folder (org.daisy.pipeline.logdir) with the time in its name.</p>
 	 */
-	private static File writeLog(File original, List<String> report, Job job) throws IOException {
-		String dir = System.getProperty("org.daisy.pipeline.logdir", System.getProperty("java.io.tmpdir"));
-		File folder = new File(dir);
-		folder.mkdirs();
-		String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
-		File log = new File(folder, original.getName().replaceAll("\\.[^.]*$", "") + "-" + stamp + ".log");
-		StringBuilder text = new StringBuilder();
-		for (String line : report) {
-			text.append(line).append(System.lineSeparator());
+	private static final class ConversionLog {
+		private final File source;
+		private final String pipelineVersion;
+		private final List<String> lines = new ArrayList<>();
+		private final String started = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
+		private String result;
+		private Throwable error;
+		private String pipelineLog;
+
+		ConversionLog(File source, String pipelineVersion) {
+			this.source = source;
+			this.pipelineVersion = pipelineVersion;
 		}
-		text.append(System.lineSeparator()).append("===== DAISY Pipeline log =====").append(System.lineSeparator());
-		try {
-			text.append(new String(Files.readAllBytes(new File(job.getLogFile()).toPath()), StandardCharsets.UTF_8));
-		} catch (Exception e) {
-			text.append("(The Pipeline's log could not be read: ").append(e.getMessage()).append(")");
+
+		List<String> header() {
+			return Arrays.asList(
+					"Brailleify conversion of " + source.getName(),
+					"Source: " + source,
+					"Started: " + started,
+					"DAISY Pipeline: " + pipelineVersion);
 		}
-		Files.write(log.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
-		return log;
+
+		/** Passes lines on, and keeps them for the log. */
+		Consumer<String> tee(Consumer<String> next) {
+			return line -> {
+				lines.add(line);
+				next.accept(line);
+			};
+		}
+
+		void pipelineLog(Job job) {
+			try {
+				pipelineLog = new String(Files.readAllBytes(new File(job.getLogFile()).toPath()), StandardCharsets.UTF_8);
+			} catch (Exception e) {
+				pipelineLog = "(The Pipeline's log could not be read: " + e.getMessage() + ")";
+			}
+		}
+
+		void succeeded(File pef) {
+			result = "Result: SUCCESS, PEF file written (" + pef.length() + " bytes)";
+		}
+
+		void failed(Throwable e) {
+			error = e;
+			result = "Result: FAILED: " + e.getMessage();
+		}
+
+		File writeQuietly() {
+			try {
+				return write();
+			} catch (IOException e) {
+				return null;
+			}
+		}
+
+		File write() throws IOException {
+			StringBuilder text = new StringBuilder();
+			String nl = System.lineSeparator();
+			for (String line : lines) {
+				text.append(line).append(nl);
+			}
+			if (result != null) {
+				text.append(nl).append(result).append(nl);
+			}
+			if (error != null) {
+				java.io.StringWriter trace = new java.io.StringWriter();
+				error.printStackTrace(new java.io.PrintWriter(trace));
+				text.append(nl).append("===== Error =====").append(nl).append(trace);
+			}
+			text.append(nl).append("===== DAISY Pipeline log =====").append(nl)
+				.append(pipelineLog != null ? pipelineLog : "(The Pipeline didn't run.)").append(nl);
+			byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
+			String base = source.getName().replaceAll("\\.[^.]*$", "");
+			File nextToSource = new File(source.getParentFile(), base + ".conversion.log");
+			try {
+				Files.write(nextToSource.toPath(), bytes);
+				return nextToSource;
+			} catch (IOException | SecurityException e) {
+				String dir = System.getProperty("org.daisy.pipeline.logdir", System.getProperty("java.io.tmpdir"));
+				File folder = new File(dir);
+				folder.mkdirs();
+				String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+				File fallback = new File(folder, base + "-" + stamp + ".conversion.log");
+				Files.write(fallback.toPath(), bytes);
+				return fallback;
+			}
+		}
 	}
 
 	/** The options sorted by how they are passed to the Pipeline. */
@@ -490,9 +593,8 @@ public final class PipelineConverter {
 	}
 
 	/** The report at the start of the conversion log. */
-	private List<String> report(File original, String scriptId, Script script, File stylesheet, Resolved resolved) {
+	private List<String> report(String scriptId, Script script, File stylesheet, Resolved resolved) {
 		List<String> lines = new ArrayList<>();
-		lines.add("Brailleify conversion of " + original.getName());
 		lines.add("Produced by DAISY Pipeline " + pipelineVersion + ", script " + scriptId + " " + script.getVersion());
 		if (stylesheet != null) {
 			lines.add("Style sheet: " + stylesheet.getName() + " (Statped)");

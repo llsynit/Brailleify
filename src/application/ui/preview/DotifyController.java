@@ -2,6 +2,8 @@ package application.ui.preview;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -64,9 +66,13 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Paint;
 import javafx.scene.text.Font;
+import javafx.stage.FileChooser;
+import javafx.stage.FileChooser.ExtensionFilter;
 import javafx.stage.Modality;
 
 /**
@@ -85,6 +91,8 @@ public class DotifyController extends BorderPane implements Converter {
 	@FXML private Button applyButton;
 	@FXML private CheckBox monitorCheckbox;
 	@FXML private ProgressIndicator progress;
+	@FXML private HBox logBox;
+	@FXML private Button saveLogButton;
 	private final File input;
 	private final BaseFolder outFolder;
 	private boolean refreshRequested;
@@ -96,6 +104,8 @@ public class DotifyController extends BorderPane implements Converter {
 	private String locale;
 	// How the DAISY Pipeline converts the file (ODT and HTML files); empty if Dotify does.
 	private final Optional<Route> pipelineRoute;
+	// The log of the latest conversion with the DAISY Pipeline, also if it failed.
+	private volatile File conversionLog;
 
 	/**
 	 * Creates a new options controller.
@@ -119,6 +129,8 @@ public class DotifyController extends BorderPane implements Converter {
 		this.input = selected.getPath().toFile();
 		this.locale = tag;
 		this.pipelineRoute = PipelineOptions.route(selected);
+		logBox.setVisible(pipelineRoute.isPresent());
+		logBox.setManaged(pipelineRoute.isPresent());
 		refreshRequested = false;
 		closing = false;
 		exeService = Executors.newWorkStealingPool();
@@ -459,8 +471,12 @@ public class DotifyController extends BorderPane implements Converter {
 					setRunning(1);
 					canRequestUpdate.set(true);
 					logger.log(Level.WARNING, "Update failed.", dt.getException());
-					Alert alert = new Alert(AlertType.ERROR, dt.getException().toString(), ButtonType.OK);
-					alert.showAndWait();
+					if (pipelineRoute.isPresent()) {
+						showPipelineFailure(dt.getException());
+					} else {
+						Alert alert = new Alert(AlertType.ERROR, dt.getException().toString(), ButtonType.OK);
+						alert.showAndWait();
+					}
 				});
 				dt.setOnSucceeded(ev -> {
 					Platform.runLater(() -> {
@@ -593,6 +609,72 @@ public class DotifyController extends BorderPane implements Converter {
 	}
 
 	/**
+	 * Shows why a conversion with the DAISY Pipeline failed, where its log is, and offers to save
+	 * the log.
+	 */
+	private void showPipelineFailure(Throwable error) {
+		File log = conversionLog;
+		String message = error.getMessage() != null ? error.getMessage() : error.toString();
+		// The converter adds the log's location at the end; it's shown separately below.
+		message = message.replaceAll("\\s*Log: .*$", "");
+		ButtonType saveLog = new ButtonType(Messages.BUTTON_SAVE_LOG.localize());
+		Alert alert = log != null
+				? new Alert(AlertType.ERROR, "", saveLog, ButtonType.OK)
+				: new Alert(AlertType.ERROR, "", ButtonType.OK);
+		alert.setHeaderText(Messages.MESSAGE_CONVERSION_FAILED.localize());
+		Label text = new Label(message + (log != null
+				? System.lineSeparator() + System.lineSeparator() + Messages.MESSAGE_CONVERSION_LOG_LOCATION.localize(log)
+				: ""));
+		text.setWrapText(true);
+		text.setPrefWidth(560);
+		text.setMinHeight(Region.USE_PREF_SIZE);
+		alert.getDialogPane().setContent(text);
+		alert.getDialogPane().setPrefWidth(600);
+		alert.setResizable(true);
+		if (getScene() != null) {
+			alert.initOwner(getScene().getWindow());
+		}
+		if (alert.showAndWait().filter(saveLog::equals).isPresent()) {
+			saveConversionLog();
+		}
+	}
+
+	/**
+	 * Lets the user save a copy of the latest conversion log.
+	 */
+	@FXML void saveConversionLog() {
+		File log = conversionLog;
+		if (log == null || !log.isFile()) {
+			return;
+		}
+		FileChooser chooser = new FileChooser();
+		chooser.setTitle(Messages.TITLE_SAVE_CONVERSION_LOG.localize());
+		chooser.getExtensionFilters().add(new ExtensionFilter(Messages.EXTENSION_FILTER_LOG_FILES.localize(), "*.log"));
+		File folder = input.getAbsoluteFile().getParentFile();
+		if (folder != null && folder.isDirectory()) {
+			chooser.setInitialDirectory(folder);
+		}
+		chooser.setInitialFileName(input.getName().replaceAll("\\.[^.]*$", "") + ".conversion.log");
+		File target = chooser.showSaveDialog(getScene() != null ? getScene().getWindow() : null);
+		if (target == null) {
+			return;
+		}
+		try {
+			if (!target.getCanonicalFile().equals(log.getCanonicalFile())) {
+				Files.copy(log.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+		} catch (IOException e) {
+			logger.log(Level.WARNING, "Could not save the conversion log.", e);
+			new Alert(AlertType.ERROR, e.toString(), ButtonType.OK).showAndWait();
+		}
+	}
+
+	private void setConversionLog(File log) {
+		conversionLog = log;
+		Platform.runLater(()->saveLogButton.setDisable(log == null));
+	}
+
+	/**
 	 * Shows the options for converting with the DAISY Pipeline.
 	 * @param prvOpts the previous options
 	 */
@@ -632,7 +714,7 @@ public class DotifyController extends BorderPane implements Converter {
 			// The messages include the conversion report (Pipeline version, options used, options
 			// not supported) and the location of the conversion log; they appear in the console.
 			PipelineEngine.getInstance().convert(route, inputFile.getPath().toFile(), outputFile, options,
-					m->logger.info(m), p->setRunning(Math.min(p, 0.99)));
+					m->logger.info(m), p->setRunning(Math.min(p, 0.99)), log->setConversionLog(log));
 			return new DotifyResult(null, Collections.<RunnerResult>emptyList());
 		}
 	}
