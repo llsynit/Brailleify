@@ -11,9 +11,13 @@ repositories {
 	mavenCentral()
 }
 
+// The DAISY Pipeline release. Also written to version.properties, so the conversion log can say
+// which Pipeline produced a file.
+def pipelineVersion = '1.15.5'
+
 dependencies {
 	// rococoa (macOS text-to-speech) isn't on Maven Central and isn't needed for braille.
-	implementation('org.daisy.pipeline:assembly:1.15.5') {
+	implementation("org.daisy.pipeline:assembly:${pipelineVersion}") {
 		exclude group: 'org.rococoa'
 	}
 }
@@ -36,3 +40,15 @@ tasks.withType(JavaCompile).configureEach {
 	// The third-party sources are old and produce many warnings.
 	options.compilerArgs += ['-nowarn', '-Xlint:none']
 }
+
+def generatedResources = layout.buildDirectory.dir('generated-resources/main')
+def writeVersionFile = tasks.register('writeVersionFile') {
+	inputs.property('pipelineVersion', pipelineVersion)
+	outputs.dir(generatedResources)
+	doLast {
+		def file = generatedResources.get().file('brailleify/pipeline/version.properties').asFile
+		file.parentFile.mkdirs()
+		file.text = "pipeline.version=${pipelineVersion}\n"
+	}
+}
+sourceSets.main.resources.srcDir(writeVersionFile)

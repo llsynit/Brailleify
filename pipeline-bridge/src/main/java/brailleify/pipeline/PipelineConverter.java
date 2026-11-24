@@ -16,8 +16,20 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Properties;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -28,19 +40,25 @@ import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.stream.Stream;
 
+import javax.xml.transform.Source;
 import javax.xml.transform.Templates;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.URIResolver;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 
 import org.daisy.common.messaging.Message;
 import org.daisy.common.messaging.MessageAccessor;
+import org.daisy.pipeline.css.CssAnalyzer;
+import org.daisy.pipeline.css.Medium;
+import org.daisy.pipeline.datatypes.DatatypeRegistry;
 import org.daisy.pipeline.job.Job;
 import org.daisy.pipeline.job.JobFactory;
 import org.daisy.pipeline.job.JobResult;
 import org.daisy.pipeline.script.BoundScript;
+import org.daisy.pipeline.script.Script;
 import org.daisy.pipeline.script.ScriptRegistry;
 
 import com.versusoft.packages.ooo.odt2daisy.Odt2Daisy;
@@ -80,9 +98,16 @@ public final class PipelineConverter {
 	// Options that insert-boilerplate.xsl also takes, so the title page matches the page size.
 	private static final List<String> BOILERPLATE_PARAMETERS = Arrays.asList("page-width", "page-height");
 
+	private static final String STYLESHEET_PARAMETERS = "stylesheet-parameters";
+	// One (name:value) entry of a style sheet parameters query; values may be quoted.
+	private static final Pattern QUERY_ENTRY = Pattern.compile("\\(\\s*([^:()\\s]+)\\s*:\\s*((?:\"[^\"]*\"|'[^']*'|[^()])*?)\\s*\\)");
+
 	private final ScriptRegistry scriptRegistry;
 	private final JobFactory jobFactory;
 	private final TransformerFactory transformerFactory;
+	private final URIResolver uriResolver;
+	private final DatatypeRegistry datatypeRegistry;
+	private final String pipelineVersion;
 
 	/**
 	 * Starts the DAISY Pipeline.
@@ -98,6 +123,22 @@ public final class PipelineConverter {
 		}
 		// The prepare-for-braille stylesheets are XSLT 2.0, so use the Pipeline's Saxon.
 		this.transformerFactory = TransformerFactory.newInstance("net.sf.saxon.TransformerFactoryImpl", own);
+		// Used to find out which variables the braille style sheets declare.
+		this.uriResolver = first(ServiceLoader.load(URIResolver.class, own), "URIResolver");
+		this.datatypeRegistry = first(ServiceLoader.load(DatatypeRegistry.class, own), "DatatypeRegistry");
+		this.pipelineVersion = readPipelineVersion();
+	}
+
+	private static String readPipelineVersion() {
+		try (InputStream in = PipelineConverter.class.getResourceAsStream("version.properties")) {
+			Properties p = new Properties();
+			if (in != null) {
+				p.load(in);
+			}
+			return p.getProperty("pipeline.version", "unknown");
+		} catch (IOException e) {
+			return "unknown";
+		}
 	}
 
 	/**
@@ -132,13 +173,13 @@ public final class PipelineConverter {
 				File dtbook = toDtbook(source.getAbsoluteFile(), work);
 				prog.accept(0.2);
 				out.accept("Converting DAISY XML to braille");
-				return runScript("dtbook-to-pef", dtbook, null, pef, options, out, p -> prog.accept(0.2 + 0.8 * p));
+				return runScript("dtbook-to-pef", source, dtbook, null, pef, options, out, p -> prog.accept(0.2 + 0.8 * p));
 			} else if (HTML.equals(route)) {
 				File styles = copyStatpedFiles(work);
 				File prepared = prepareForBraille(source.getAbsoluteFile(), work, styles, options, out);
 				prog.accept(0.2);
 				out.accept("Converting HTML to braille");
-				return runScript("html-to-pef", prepared, new File(styles, STATPED_STYLE_SHEET), pef, options, out,
+				return runScript("html-to-pef", source, prepared, new File(styles, STATPED_STYLE_SHEET), pef, options, out,
 						p -> prog.accept(0.2 + 0.8 * p));
 			} else {
 				throw new IllegalArgumentException("Unknown conversion: " + route);
@@ -254,19 +295,30 @@ public final class PipelineConverter {
 		}
 	}
 
-	/** Runs a Pipeline script, based on the job-running code in luisterpunt-bulktool's main.java. */
-	private File runScript(String scriptId, File source, File stylesheet, File pef, Map<String, String> options,
-			Consumer<String> out, DoubleConsumer progress) throws IOException {
-		BoundScript.Builder script = new BoundScript.Builder(scriptRegistry.getScript(scriptId).load())
+	/**
+	 * Runs a Pipeline script, based on the job-running code in luisterpunt-bulktool's main.java.
+	 * Options that the script doesn't have are passed as style sheet parameters if a style sheet
+	 * declares them, and otherwise left out. The conversion log starts with a report of this.
+	 */
+	private File runScript(String scriptId, File original, File source, File stylesheet, File pef,
+			Map<String, String> options, Consumer<String> out, DoubleConsumer progress) throws IOException {
+		Script loaded = scriptRegistry.getScript(scriptId).load();
+		Resolved resolved = resolveOptions(scriptId, loaded, stylesheet, options);
+		List<String> report = report(original, scriptId, loaded, stylesheet, resolved);
+		for (String line : report) {
+			out.accept(line);
+		}
+		BoundScript.Builder script = new BoundScript.Builder(loaded)
 				.withInput("source", source)
 				.withOption("include-pef", "true");
 		if (stylesheet != null) {
 			script.withOption("stylesheet", stylesheet.toURI().toString());
 		}
-		if (options != null) {
-			for (Map.Entry<String, String> option : options.entrySet()) {
-				script.withOption(option.getKey(), option.getValue());
-			}
+		for (Map.Entry<String, String> option : resolved.scriptOptions.entrySet()) {
+			script.withOption(option.getKey(), option.getValue());
+		}
+		if (!resolved.stylesheetParameters.isEmpty()) {
+			script.withOption(STYLESHEET_PARAMETERS, toQuery(resolved.stylesheetParameters));
 		}
 		com.google.common.base.Optional<Job> created = jobFactory.newJob(script.build()).build();
 		if (!created.isPresent()) {
@@ -290,7 +342,8 @@ public final class PipelineConverter {
 				}
 			}
 			report(accessor, last, out);
-			File log = copyLog(job);
+			File log = writeLog(original, report, job);
+			out.accept("Conversion log: " + log);
 			if (job.getStatus() != Job.Status.SUCCESS) {
 				StringBuilder errors = new StringBuilder();
 				for (Message m : accessor.getErrors()) {
@@ -324,14 +377,153 @@ public final class PipelineConverter {
 		return last;
 	}
 
-	private static File copyLog(Job job) {
-		try {
-			File log = File.createTempFile("brailleify-conversion-", ".log");
-			Files.copy(new File(job.getLogFile()).toPath(), log.toPath(), StandardCopyOption.REPLACE_EXISTING);
-			return log;
-		} catch (Exception e) {
-			return null;
+	/**
+	 * Writes the conversion log: Brailleify's report, then the Pipeline's log for the job. It's
+	 * saved in the Pipeline's log folder (org.daisy.pipeline.logdir), named after the source file.
+	 */
+	private static File writeLog(File original, List<String> report, Job job) throws IOException {
+		String dir = System.getProperty("org.daisy.pipeline.logdir", System.getProperty("java.io.tmpdir"));
+		File folder = new File(dir);
+		folder.mkdirs();
+		String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+		File log = new File(folder, original.getName().replaceAll("\\.[^.]*$", "") + "-" + stamp + ".log");
+		StringBuilder text = new StringBuilder();
+		for (String line : report) {
+			text.append(line).append(System.lineSeparator());
 		}
+		text.append(System.lineSeparator()).append("===== DAISY Pipeline log =====").append(System.lineSeparator());
+		try {
+			text.append(new String(Files.readAllBytes(new File(job.getLogFile()).toPath()), StandardCharsets.UTF_8));
+		} catch (Exception e) {
+			text.append("(The Pipeline's log could not be read: ").append(e.getMessage()).append(")");
+		}
+		Files.write(log.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
+		return log;
+	}
+
+	/** The options sorted by how they are passed to the Pipeline. */
+	private static final class Resolved {
+		final Map<String, String> scriptOptions = new LinkedHashMap<>();
+		final Map<String, String> stylesheetParameters = new LinkedHashMap<>();
+		final Map<String, String> unsupported = new LinkedHashMap<>();
+		String checkFailed;
+	}
+
+	private Resolved resolveOptions(String scriptId, Script script, File stylesheet, Map<String, String> options) {
+		Resolved resolved = new Resolved();
+		Set<String> variables;
+		try {
+			variables = styleSheetVariables(scriptId, stylesheet);
+		} catch (Exception e) {
+			// Can't check: pass everything the script doesn't know as style sheet parameters.
+			variables = null;
+			resolved.checkFailed = e.toString();
+		}
+		if (options == null) {
+			return resolved;
+		}
+		for (Map.Entry<String, String> option : options.entrySet()) {
+			String name = option.getKey();
+			if (STYLESHEET_PARAMETERS.equals(name)) {
+				for (Map.Entry<String, String> entry : parseQuery(option.getValue()).entrySet()) {
+					addStyleSheetParameter(resolved, variables, entry.getKey(), entry.getValue());
+				}
+			} else if (script.getOption(name) != null) {
+				resolved.scriptOptions.put(name, option.getValue());
+			} else {
+				addStyleSheetParameter(resolved, variables, name, option.getValue());
+			}
+		}
+		return resolved;
+	}
+
+	private static void addStyleSheetParameter(Resolved resolved, Set<String> variables, String name, String value) {
+		if (variables == null || variables.contains(name)) {
+			resolved.stylesheetParameters.put(name, value);
+		} else {
+			resolved.unsupported.put(name, value);
+		}
+	}
+
+	/**
+	 * The variables declared in the script's default braille style sheet and in the given style
+	 * sheet, if any.
+	 */
+	private Set<String> styleSheetVariables(String scriptId, File stylesheet) throws IOException {
+		List<Source> sources = new ArrayList<>();
+		// The default style sheet of the script's module (css/default.scss in its jar).
+		for (URL url : Collections.list(PipelineConverter.class.getClassLoader().getResources("css/default.scss"))) {
+			if (url.toString().contains("/" + scriptId + "-")) {
+				sources.add(new StreamSource(url.openStream(), url.toString()));
+			}
+		}
+		if (stylesheet != null) {
+			sources.add(new StreamSource(Files.newInputStream(stylesheet.toPath()), stylesheet.toURI().toString()));
+		}
+		Set<String> names = new LinkedHashSet<>();
+		for (Source source : sources) {
+			for (CssAnalyzer.SassVariable v : new CssAnalyzer(Medium.EMBOSSED, uriResolver, datatypeRegistry)
+					.analyze(Collections.singletonList(source), null).getVariables()) {
+				names.add(v.getName());
+			}
+		}
+		return names;
+	}
+
+	private static Map<String, String> parseQuery(String query) {
+		Map<String, String> entries = new LinkedHashMap<>();
+		if (query != null) {
+			Matcher m = QUERY_ENTRY.matcher(query);
+			while (m.find()) {
+				entries.put(m.group(1), m.group(2));
+			}
+		}
+		return entries;
+	}
+
+	private static String toQuery(Map<String, String> entries) {
+		StringBuilder query = new StringBuilder();
+		for (Map.Entry<String, String> e : entries.entrySet()) {
+			query.append('(').append(e.getKey()).append(':').append(e.getValue()).append(')');
+		}
+		return query.toString();
+	}
+
+	/** The report at the start of the conversion log. */
+	private List<String> report(File original, String scriptId, Script script, File stylesheet, Resolved resolved) {
+		List<String> lines = new ArrayList<>();
+		lines.add("Brailleify conversion of " + original.getName());
+		lines.add("Produced by DAISY Pipeline " + pipelineVersion + ", script " + scriptId + " " + script.getVersion());
+		if (stylesheet != null) {
+			lines.add("Style sheet: " + stylesheet.getName() + " (Statped)");
+		}
+		lines.add("Script options: " + describe(resolved.scriptOptions));
+		lines.add("Style sheet parameters: " + describe(resolved.stylesheetParameters));
+		if (resolved.checkFailed != null) {
+			lines.add("Warning: could not check which options the style sheets support (" + resolved.checkFailed
+					+ "); all of them were passed on.");
+		}
+		if (resolved.unsupported.isEmpty()) {
+			lines.add("Not supported: none");
+		} else {
+			lines.add("Not supported (left out): " + describe(resolved.unsupported) + ". These are neither options of "
+					+ scriptId + " nor variables of its style sheets in DAISY Pipeline " + pipelineVersion + ".");
+		}
+		return lines;
+	}
+
+	private static String describe(Map<String, String> values) {
+		if (values.isEmpty()) {
+			return "none";
+		}
+		StringBuilder text = new StringBuilder();
+		for (Map.Entry<String, String> e : values.entrySet()) {
+			if (text.length() > 0) {
+				text.append(", ");
+			}
+			text.append(e.getKey()).append('=').append(e.getValue());
+		}
+		return text.toString();
 	}
 
 	private static <T> T first(Iterable<T> services, String name) {

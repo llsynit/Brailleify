@@ -396,12 +396,29 @@ Size: S–M each.
     `(allow-volume-break-inside-leaf-section-factor:10)(prefer-volume-break-before-higher-level-factor:1)`
     `(maximum-number-of-sheets:50)`. The converter panel shows page width, page height and
     maximum sheets per volume.
-  - In Pipeline 1.15.5, `toc-depth`, `include-production-notes`, `hyphenation` and the two
-    volume-break factors aren't script options (the Pipeline rejects them), so they are passed as
-    style sheet parameters. With `hyphenation:none`, Statped's `braille.scss` still turns on
+  - Line spacing (single or double) is in the converter panel, for HTML and ODT. It's a variable
+    of the Pipeline's default style sheets and of Statped's `braille.scss` (which keeps the title
+    page, the braille-edition notes and the back matter single-spaced).
+  - The converter checks every option: options of the script are passed as script options,
+    variables of the style sheets (the script's `css/default.scss` and Statped's `braille.scss`,
+    read with the Pipeline's `CssAnalyzer`) as style sheet parameters, and anything else is left
+    out and listed as not supported. So the HTML options are given as bok_to_pef gives them.
+  - Each conversion writes a log (in `brailleify-pipeline-logs` in the temporary folder, named
+    after the source file and the time; its location is shown in the console). It starts with a
+    report: the source, "Produced by DAISY Pipeline 1.15.5, script html-to-pef 10.0.1" (or
+    dtbook-to-pef 13.0.1), the style sheet, the script options, the style sheet parameters, and
+    what wasn't supported. Then the Pipeline's own log follows. The report also appears in the
+    console.
+  - With Pipeline 1.15.5, two of bok_to_pef's options are not supported and left out:
+    `include-production-notes` (only in the Pipeline's `_legacy.scss`, which isn't used) and
+    `skip-margin-top-of-page` (in none of the Pipeline's style sheets).
+  - In Pipeline 1.15.5, `toc-depth`, `hyphenation` and the two volume-break factors aren't script
+    options (the Pipeline rejects them), so they are passed as style sheet parameters. With `hyphenation:none`, Statped's `braille.scss` still turns on
     automatic hyphenation for Norwegian text (`@if $hyphenation and $force-norwegian`), as in
     bok_to_pef.
-  - Tested: [PipelineEngineTest](test/application/pipeline/PipelineEngineTest.java) converts
+  - Tested: [PipelineEngineTest](test/application/pipeline/PipelineEngineTest.java) converts the
+    real book in `test-files/863800.xhtml` (not in the repository; the test is skipped without it)
+    with double line spacing and checks the log, and converts
     [sample-book.xhtml](test/application/pipeline/resource-files/sample-book.xhtml); the result
     has Statped's title page, tables of contents for the book and the volume, and the notes on
     the braille edition, in Norwegian 6-dot braille on 38 × 29 pages. Converting through the real

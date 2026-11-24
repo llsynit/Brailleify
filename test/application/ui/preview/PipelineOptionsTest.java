@@ -27,7 +27,8 @@ public class PipelineOptionsTest {
 		assertEquals("30", options.get("page-width"));
 		assertEquals("28", options.get("page-height"));
 		assertEquals("true", options.get("duplex"));
-		assertEquals("(maximum-number-of-sheets:36)", options.get("stylesheet-parameters"));
+		assertEquals("single", options.get("line-spacing"));
+		assertEquals("36", options.get("maximum-number-of-sheets"));
 	}
 
 	@Test
@@ -37,10 +38,16 @@ public class PipelineOptionsTest {
 		assertEquals("38", options.get("page-width"));
 		assertEquals("29", options.get("page-height"));
 		assertEquals("except-at-volume-breaks", options.get("hyphenation-at-page-breaks"));
-		assertEquals("(skip-margin-top-of-page:true)(toc-depth:2)(include-production-notes:true)(hyphenation:none)"
-				+ "(allow-volume-break-inside-leaf-section-factor:10)(prefer-volume-break-before-higher-level-factor:1)"
-				+ "(maximum-number-of-sheets:50)", options.get("stylesheet-parameters"));
-		assertEquals(5, options.size());
+		// As bok_to_pef passes them; the converter sorts them into script options and style sheet parameters.
+		assertEquals("2", options.get("toc-depth"));
+		assertEquals("true", options.get("include-production-notes"));
+		assertEquals("none", options.get("hyphenation"));
+		assertEquals("10", options.get("allow-volume-break-inside-leaf-section-factor"));
+		assertEquals("1", options.get("prefer-volume-break-before-higher-level-factor"));
+		assertEquals("(skip-margin-top-of-page:true)", options.get("stylesheet-parameters"));
+		assertEquals("single", options.get("line-spacing"));
+		assertEquals("50", options.get("maximum-number-of-sheets"));
+		assertEquals(12, options.size());
 	}
 
 	@Test
@@ -56,8 +63,8 @@ public class PipelineOptionsTest {
 		assertEquals("40", options.get("page-width"));
 		assertEquals("28", options.get("page-height"));
 		assertEquals("false", options.get("duplex"));
-		assertEquals("(maximum-number-of-sheets:50)", options.get("stylesheet-parameters"));
-		assertEquals(5, options.size());
+		assertEquals("50", options.get("maximum-number-of-sheets"));
+		assertEquals(6, options.size());
 	}
 
 	@Test
@@ -68,7 +75,15 @@ public class PipelineOptionsTest {
 		Map<String, String> options = PipelineOptions.toPipelineOptions(Route.HTML, params);
 		assertEquals("32", options.get("page-width"));
 		assertEquals("29", options.get("page-height"));
-		assertEquals(true, options.get("stylesheet-parameters").endsWith("(maximum-number-of-sheets:40)"));
+		assertEquals("40", options.get("maximum-number-of-sheets"));
+	}
+
+	@Test
+	public void passesDoubleLineSpacing() {
+		Map<String, Object> params = new HashMap<>();
+		params.put("line-spacing", "double");
+		assertEquals("double", PipelineOptions.toPipelineOptions(Route.HTML, params).get("line-spacing"));
+		assertEquals("double", PipelineOptions.toPipelineOptions(Route.ODT, params).get("line-spacing"));
 	}
 
 	@Test(expected = IllegalArgumentException.class)

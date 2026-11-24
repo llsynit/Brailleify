@@ -37,6 +37,7 @@ final class PipelineOptions {
 	static final String PAGE_HEIGHT = "page-height";
 	static final String DUPLEX = "duplex";
 	static final String MAXIMUM_SHEETS = "maximum-number-of-sheets";
+	static final String LINE_SPACING = "line-spacing";
 
 	static final String DUTCH_6_DOT = "(liblouis-table:\"nl-NL-g0.utb\")";
 	static final String DUTCH_8_DOT = "(liblouis-table:\"nl-comp8.utb\")";
@@ -46,17 +47,11 @@ final class PipelineOptions {
 	/** Statped's braille: Dotify and liblouis, 6-dot, uncontracted (bok_to_pef). */
 	static final String STATPED_TRANSFORM = "(formatter:dotify)(translator:liblouis)(dots:6)(grade:0)";
 	/**
-	 * Statped's style sheet parameters (bok_to_pef), apart from the maximum number of sheets, which
-	 * can be changed. In bok_to_pef some of these are given as options; in Pipeline 1.15.5 they are
-	 * variables of the style sheet.
+	 * The other options bok_to_pef passes to html-to-pef, as bok_to_pef passes them. The converter
+	 * passes each one as a script option or a style sheet parameter, whichever the Pipeline
+	 * supports, and lists the ones it supports neither way in the conversion log.
 	 */
-	static final String STATPED_STYLESHEET_PARAMETERS =
-			"(skip-margin-top-of-page:true)"
-			+ "(toc-depth:2)"
-			+ "(include-production-notes:true)"
-			+ "(hyphenation:none)"
-			+ "(allow-volume-break-inside-leaf-section-factor:10)"
-			+ "(prefer-volume-break-before-higher-level-factor:1)";
+	private static final Map<String, String> STATPED_FIXED = new LinkedHashMap<>();
 
 	private static final Map<String, String> ODT_DEFAULTS = new LinkedHashMap<>();
 	private static final Map<String, String> HTML_DEFAULTS = new LinkedHashMap<>();
@@ -67,9 +62,21 @@ final class PipelineOptions {
 		ODT_DEFAULTS.put(DUPLEX, "true");
 		ODT_DEFAULTS.put(MAXIMUM_SHEETS, "36");
 
+		ODT_DEFAULTS.put(LINE_SPACING, "single");
+
 		HTML_DEFAULTS.put(PAGE_WIDTH, "38");
 		HTML_DEFAULTS.put(PAGE_HEIGHT, "29");
 		HTML_DEFAULTS.put(MAXIMUM_SHEETS, "50");
+		HTML_DEFAULTS.put(LINE_SPACING, "single");
+
+		STATPED_FIXED.put("transform", STATPED_TRANSFORM);
+		STATPED_FIXED.put("toc-depth", "2");
+		STATPED_FIXED.put("include-production-notes", "true");
+		STATPED_FIXED.put("hyphenation", "none");
+		STATPED_FIXED.put("hyphenation-at-page-breaks", "except-at-volume-breaks");
+		STATPED_FIXED.put("allow-volume-break-inside-leaf-section-factor", "10");
+		STATPED_FIXED.put("prefer-volume-break-before-higher-level-factor", "1");
+		STATPED_FIXED.put("stylesheet-parameters", "(skip-margin-top-of-page:true)");
 	}
 
 	private PipelineOptions() {
@@ -127,6 +134,7 @@ final class PipelineOptions {
 			return Arrays.asList(
 				number(PAGE_WIDTH, Messages.OPTION_PAGE_WIDTH, HTML_DEFAULTS),
 				number(PAGE_HEIGHT, Messages.OPTION_PAGE_HEIGHT, HTML_DEFAULTS),
+				lineSpacing(HTML_DEFAULTS),
 				number(MAXIMUM_SHEETS, Messages.OPTION_MAXIMUM_SHEETS, HTML_DEFAULTS)
 			);
 		}
@@ -147,8 +155,18 @@ final class PipelineOptions {
 				.addValue(value("true", Messages.OPTION_YES))
 				.addValue(value("false", Messages.OPTION_NO))
 				.build(),
+			lineSpacing(ODT_DEFAULTS),
 			number(MAXIMUM_SHEETS, Messages.OPTION_MAXIMUM_SHEETS, ODT_DEFAULTS)
 		);
+	}
+
+	private static UserOption lineSpacing(Map<String, String> defaults) {
+		return new UserOption.Builder(LINE_SPACING)
+				.displayName(Messages.OPTION_LINE_SPACING.localize())
+				.defaultValue(defaults.get(LINE_SPACING))
+				.addValue(value("single", Messages.OPTION_LINE_SPACING_SINGLE))
+				.addValue(value("double", Messages.OPTION_LINE_SPACING_DOUBLE))
+				.build();
 	}
 
 	private static UserOption number(String key, Messages displayName, Map<String, String> defaults) {
@@ -163,8 +181,9 @@ final class PipelineOptions {
 	}
 
 	/**
-	 * Converts the values from the converter panel to options for the Pipeline script. Options
-	 * that aren't set get the default.
+	 * Converts the values from the converter panel to options for the Pipeline. Options that aren't
+	 * set get the default. The converter decides for each one whether it's a script option or a
+	 * style sheet parameter.
 	 *
 	 * @param route the kind of conversion
 	 * @param params the values from the converter panel; other keys are ignored
@@ -183,24 +202,26 @@ final class PipelineOptions {
 		requirePositiveNumber(values.get(PAGE_WIDTH), Messages.OPTION_PAGE_WIDTH);
 		requirePositiveNumber(values.get(PAGE_HEIGHT), Messages.OPTION_PAGE_HEIGHT);
 		requirePositiveNumber(values.get(MAXIMUM_SHEETS), Messages.OPTION_MAXIMUM_SHEETS);
+		requireOneOf(values.get(LINE_SPACING), Messages.OPTION_LINE_SPACING, "single", "double");
 		Map<String, String> options = new LinkedHashMap<>();
 		if (route == Route.HTML) {
-			// As in bok_to_pef: Statped's transform, page size and style sheet parameters.
-			options.put("transform", STATPED_TRANSFORM);
-			options.put(PAGE_WIDTH, values.get(PAGE_WIDTH));
-			options.put(PAGE_HEIGHT, values.get(PAGE_HEIGHT));
-			options.put("hyphenation-at-page-breaks", "except-at-volume-breaks");
-			options.put("stylesheet-parameters", STATPED_STYLESHEET_PARAMETERS
-					+ "(" + MAXIMUM_SHEETS + ":" + values.get(MAXIMUM_SHEETS) + ")");
+			// As bok_to_pef passes them, plus line spacing.
+			options.putAll(STATPED_FIXED);
 		} else {
 			options.put(BRAILLE_CODE, values.get(BRAILLE_CODE));
-			options.put(PAGE_WIDTH, values.get(PAGE_WIDTH));
-			options.put(PAGE_HEIGHT, values.get(PAGE_HEIGHT));
 			options.put(DUPLEX, values.get(DUPLEX));
-			// Not a script option: a variable of the Pipeline's default braille style sheet.
-			options.put("stylesheet-parameters", "(" + MAXIMUM_SHEETS + ":" + values.get(MAXIMUM_SHEETS) + ")");
 		}
+		options.put(PAGE_WIDTH, values.get(PAGE_WIDTH));
+		options.put(PAGE_HEIGHT, values.get(PAGE_HEIGHT));
+		options.put(LINE_SPACING, values.get(LINE_SPACING));
+		options.put(MAXIMUM_SHEETS, values.get(MAXIMUM_SHEETS));
 		return options;
+	}
+
+	private static void requireOneOf(String value, Messages name, String... allowed) {
+		if (!Arrays.asList(allowed).contains(value)) {
+			throw new IllegalArgumentException(name.localize() + ": " + value);
+		}
 	}
 
 	private static void requirePositiveNumber(String value, Messages name) {

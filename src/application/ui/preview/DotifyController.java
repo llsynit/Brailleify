@@ -629,8 +629,10 @@ public class DotifyController extends BorderPane implements Converter {
 			Map<String, String> options = PipelineOptions.toPipelineOptions(route, params);
 			logger.info("About to convert " + inputFile.getPath() + " with the DAISY Pipeline, options " + options);
 			// Starts the Pipeline on first use, which takes a few seconds.
+			// The messages include the conversion report (Pipeline version, options used, options
+			// not supported) and the location of the conversion log; they appear in the console.
 			PipelineEngine.getInstance().convert(route, inputFile.getPath().toFile(), outputFile, options,
-					m->logger.fine(m), p->setRunning(Math.min(p, 0.99)));
+					m->logger.info(m), p->setRunning(Math.min(p, 0.99)));
 			return new DotifyResult(null, Collections.<RunnerResult>emptyList());
 		}
 	}

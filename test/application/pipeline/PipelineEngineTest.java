@@ -54,18 +54,28 @@ public class PipelineEngineTest {
 		assertTrue(xml, xml.contains("duplex=\"true\""));
 	}
 
-	@Test
-	public void convertsHtmlWithStatpedsPreparation() throws Exception {
+	/** The options Brailleify uses for HTML (PipelineOptions), as bok_to_pef passes them. */
+	private static Map<String, String> statpedOptions(String lineSpacing) {
 		Map<String, String> options = new LinkedHashMap<>();
 		options.put("transform", "(formatter:dotify)(translator:liblouis)(dots:6)(grade:0)");
+		options.put("toc-depth", "2");
+		options.put("include-production-notes", "true");
+		options.put("hyphenation", "none");
+		options.put("hyphenation-at-page-breaks", "except-at-volume-breaks");
+		options.put("allow-volume-break-inside-leaf-section-factor", "10");
+		options.put("prefer-volume-break-before-higher-level-factor", "1");
+		options.put("stylesheet-parameters", "(skip-margin-top-of-page:true)");
 		options.put("page-width", "38");
 		options.put("page-height", "29");
-		options.put("hyphenation-at-page-breaks", "except-at-volume-breaks");
-		options.put("stylesheet-parameters", "(skip-margin-top-of-page:true)(toc-depth:2)(include-production-notes:true)"
-				+ "(hyphenation:none)(allow-volume-break-inside-leaf-section-factor:10)"
-				+ "(prefer-volume-break-before-higher-level-factor:1)(maximum-number-of-sheets:50)");
+		options.put("line-spacing", lineSpacing);
+		options.put("maximum-number-of-sheets", "50");
+		return options;
+	}
+
+	@Test
+	public void convertsHtmlWithStatpedsPreparation() throws Exception {
 		List<String> messages = new ArrayList<>();
-		File pef = convert(Route.HTML, "sample-book.xhtml", options, messages);
+		File pef = convert(Route.HTML, resource("sample-book.xhtml"), statpedOptions("single"), messages);
 		assertValidPef(pef);
 		String xml = Files.readString(pef.toPath());
 		assertTrue(xml, xml.contains("cols=\"38\" rows=\"29\""));
@@ -76,6 +86,39 @@ public class PipelineEngineTest {
 	}
 
 	@Test
+	public void doubleLineSpacingLeavesEmptyRowsBetweenLines() throws Exception {
+		String single = Files.readString(convert(Route.HTML, resource("sample-book.xhtml"), statpedOptions("single"), new ArrayList<>()).toPath());
+		String doubled = Files.readString(convert(Route.HTML, resource("sample-book.xhtml"), statpedOptions("double"), new ArrayList<>()).toPath());
+		assertTrue("expected more pages with double line spacing", countPages(doubled) > countPages(single));
+	}
+
+	/**
+	 * Converts the real book in test-files/863800.xhtml (not in the repository; the test is
+	 * skipped without it) with double line spacing, and checks the conversion log.
+	 */
+	@Test
+	public void convertsTheTestBookAndLogsWhatWasNotSupported() throws Exception {
+		File book = new File("test-files/863800.xhtml");
+		Assume.assumeTrue("test-files/863800.xhtml isn't available", book.isFile());
+		List<String> messages = new ArrayList<>();
+		File pef = File.createTempFile("brailleify-test-", ".pef");
+		pef.deleteOnExit();
+		File log = PipelineEngine.getInstance().convert(Route.HTML, book, pef, statpedOptions("double"), messages::add, null);
+		assertValidPef(pef);
+		String text = Files.readString(log.toPath());
+		assertTrue(text, text.contains("Produced by DAISY Pipeline 1.15.5, script html-to-pef 10.0.1"));
+		assertTrue(text, text.contains("Not supported (left out): include-production-notes=true, skip-margin-top-of-page=true."));
+		assertTrue(text, text.contains("line-spacing=double"));
+		assertTrue(text, text.contains("===== DAISY Pipeline log ====="));
+		assertTrue("expected the report in the messages: " + messages,
+				messages.stream().anyMatch(m -> m.startsWith("Produced by DAISY Pipeline")));
+	}
+
+	private static int countPages(String pef) {
+		return pef.split("<page>", -1).length - 1;
+	}
+
+	@Test
 	public void keepsTheDefaultLocale() throws Exception {
 		Locale before = Locale.getDefault();
 		convert("000100_headings.odt", new LinkedHashMap<>());
@@ -83,11 +126,10 @@ public class PipelineEngineTest {
 	}
 
 	private static File convert(String sample, Map<String, String> options) throws Exception {
-		return convert(Route.ODT, sample, options, new ArrayList<>());
+		return convert(Route.ODT, resource(sample), options, new ArrayList<>());
 	}
 
-	private static File convert(Route route, String sample, Map<String, String> options, List<String> messages) throws Exception {
-		File source = resource(sample);
+	private static File convert(Route route, File source, Map<String, String> options, List<String> messages) throws Exception {
 		File pef = File.createTempFile("brailleify-test-", ".pef");
 		pef.deleteOnExit();
 		List<Double> progress = new ArrayList<>();
