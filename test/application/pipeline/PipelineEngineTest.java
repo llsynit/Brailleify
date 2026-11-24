@@ -19,6 +19,8 @@ import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import application.pipeline.PipelineEngine.Route;
+
 /**
  * Converts the sample ODT files with the DAISY Pipeline, in the same JVM as Brailleify's own
  * Dotify, and checks the result with Brailleify's PEF validator.
@@ -53,6 +55,27 @@ public class PipelineEngineTest {
 	}
 
 	@Test
+	public void convertsHtmlWithStatpedsPreparation() throws Exception {
+		Map<String, String> options = new LinkedHashMap<>();
+		options.put("transform", "(formatter:dotify)(translator:liblouis)(dots:6)(grade:0)");
+		options.put("page-width", "38");
+		options.put("page-height", "29");
+		options.put("hyphenation-at-page-breaks", "except-at-volume-breaks");
+		options.put("stylesheet-parameters", "(skip-margin-top-of-page:true)(toc-depth:2)(include-production-notes:true)"
+				+ "(hyphenation:none)(allow-volume-break-inside-leaf-section-factor:10)"
+				+ "(prefer-volume-break-before-higher-level-factor:1)(maximum-number-of-sheets:50)");
+		List<String> messages = new ArrayList<>();
+		File pef = convert(Route.HTML, "sample-book.xhtml", options, messages);
+		assertValidPef(pef);
+		String xml = Files.readString(pef.toPath());
+		assertTrue(xml, xml.contains("cols=\"38\" rows=\"29\""));
+		// All four prepare-for-braille stylesheets ran.
+		for (String step : new String[] {"prepare-for-braille.xsl", "pre-processing.xsl", "add-table-classes.xsl", "insert-boilerplate.xsl"}) {
+			assertTrue("expected " + step + " in " + messages, messages.stream().anyMatch(m -> m.contains(step)));
+		}
+	}
+
+	@Test
 	public void keepsTheDefaultLocale() throws Exception {
 		Locale before = Locale.getDefault();
 		convert("000100_headings.odt", new LinkedHashMap<>());
@@ -60,11 +83,15 @@ public class PipelineEngineTest {
 	}
 
 	private static File convert(String sample, Map<String, String> options) throws Exception {
-		File odt = resource(sample);
+		return convert(Route.ODT, sample, options, new ArrayList<>());
+	}
+
+	private static File convert(Route route, String sample, Map<String, String> options, List<String> messages) throws Exception {
+		File source = resource(sample);
 		File pef = File.createTempFile("brailleify-test-", ".pef");
 		pef.deleteOnExit();
 		List<Double> progress = new ArrayList<>();
-		PipelineEngine.getInstance().convert(odt, pef, options, m -> {}, progress::add);
+		PipelineEngine.getInstance().convert(route, source, pef, options, messages::add, progress::add);
 		assertTrue("expected progress up to 1", progress.contains(1.0));
 		return pef;
 	}

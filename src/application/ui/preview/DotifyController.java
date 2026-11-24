@@ -44,6 +44,7 @@ import application.common.Singleton;
 import application.common.SupportedLocales;
 import application.l10n.Messages;
 import application.pipeline.PipelineEngine;
+import application.pipeline.PipelineEngine.Route;
 import application.ui.template.TemplateView;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
@@ -93,8 +94,8 @@ public class DotifyController extends BorderPane implements Converter {
 	private BooleanProperty showOptions;
 	private BooleanProperty canRequestUpdate;
 	private String locale;
-	// True if the DAISY Pipeline converts the file (ODT files), instead of Dotify.
-	private final boolean usePipeline;
+	// How the DAISY Pipeline converts the file (ODT and HTML files); empty if Dotify does.
+	private final Optional<Route> pipelineRoute;
 
 	/**
 	 * Creates a new options controller.
@@ -117,7 +118,7 @@ public class DotifyController extends BorderPane implements Converter {
 		}
 		this.input = selected.getPath().toFile();
 		this.locale = tag;
-		this.usePipeline = PipelineOptions.handles(selected);
+		this.pipelineRoute = PipelineOptions.route(selected);
 		refreshRequested = false;
 		closing = false;
 		exeService = Executors.newWorkStealingPool();
@@ -444,8 +445,8 @@ public class DotifyController extends BorderPane implements Converter {
 				}
 				Task<DotifyResult> dt;
 				String loc = Optional.ofNullable(opts.get(PRODUCT_LOCALE_KEY)).map(v->v.toString()).orElse(locale);
-				if (usePipeline && outputFile!=null) {
-					dt = new PipelineFileTask(annotatedInput, outputFile, opts);
+				if (pipelineRoute.isPresent() && outputFile!=null) {
+					dt = new PipelineFileTask(pipelineRoute.get(), annotatedInput, outputFile, opts);
 				} else if (outputFile!=null) {
 					dt = new DotifyFileTask(annotatedInput, outputFile, loc, outputFormat, opts);
 				} else if (outputFolder!=null) {
@@ -473,8 +474,8 @@ public class DotifyController extends BorderPane implements Converter {
 								throw new AssertionError("Error in code");
 							}
 						}
-						if (usePipeline) {
-							setPipelineOptions(opts);
+						if (pipelineRoute.isPresent()) {
+							setPipelineOptions(pipelineRoute.get(), opts);
 						} else {
 							setOptions(dr.getTaskSystem(), dr.getResults(), opts);
 						}
@@ -595,23 +596,26 @@ public class DotifyController extends BorderPane implements Converter {
 	 * Shows the options for converting with the DAISY Pipeline.
 	 * @param prvOpts the previous options
 	 */
-	private void setPipelineOptions(Map<String, Object> prvOpts) {
+	private void setPipelineOptions(Route route, Map<String, Object> prvOpts) {
 		Map<String, Object> ui = getParams();
 		clear();
 		values = new HashSet<>();
-		displayItems(Messages.LABEL_PIPELINE_CONVERSION.localize(), PipelineOptions.userOptions(), prvOpts);
+		displayItems(PipelineOptions.title(route), PipelineOptions.userOptions(route), prvOpts);
 		setParams(ui);
 	}
 
 	/**
-	 * Converts an ODT file to PEF with the DAISY Pipeline, the way luisterpunt-bulktool does.
+	 * Converts a file to PEF with the DAISY Pipeline: ODT the way luisterpunt-bulktool does, HTML
+	 * the way Statped's bok_to_pef does.
 	 */
 	private class PipelineFileTask extends Task<DotifyResult> {
+		private final Route route;
 		private final AnnotatedFile inputFile;
 		private final File outputFile;
 		private final Map<String, Object> params;
 
-		PipelineFileTask(AnnotatedFile inputFile, File outputFile, Map<String, Object> params) {
+		PipelineFileTask(Route route, AnnotatedFile inputFile, File outputFile, Map<String, Object> params) {
+			this.route = route;
 			this.inputFile = inputFile;
 			this.outputFile = outputFile;
 			this.params = new HashMap<>(params);
@@ -620,12 +624,12 @@ public class DotifyController extends BorderPane implements Converter {
 		@Override
 		protected DotifyResult call() throws Exception {
 			if (vbox.getChildren().isEmpty()) {
-				Platform.runLater(()->setPipelineOptions(params));
+				Platform.runLater(()->setPipelineOptions(route, params));
 			}
-			Map<String, String> options = PipelineOptions.toPipelineOptions(params);
+			Map<String, String> options = PipelineOptions.toPipelineOptions(route, params);
 			logger.info("About to convert " + inputFile.getPath() + " with the DAISY Pipeline, options " + options);
 			// Starts the Pipeline on first use, which takes a few seconds.
-			PipelineEngine.getInstance().convert(inputFile.getPath().toFile(), outputFile, options,
+			PipelineEngine.getInstance().convert(route, inputFile.getPath().toFile(), outputFile, options,
 					m->logger.fine(m), p->setRunning(Math.min(p, 0.99)));
 			return new DotifyResult(null, Collections.<RunnerResult>emptyList());
 		}

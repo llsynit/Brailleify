@@ -1,0 +1,352 @@
+/*
+ * Brailleify
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU General Public License as published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * The job-running code is based on luisterpunt-bulktool's main.java,
+ * Copyright © 2024, 2025 Luisterpuntbibliotheek, GPL-3.0 or later.
+ * The HTML route follows llsynit/bok_to_pef (prepare_for_pef.py and bok_to_pef.py).
+ */
+package brailleify.pipeline;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ServiceLoader;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import java.util.stream.Stream;
+
+import javax.xml.transform.Templates;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.stream.StreamResult;
+import javax.xml.transform.stream.StreamSource;
+
+import org.daisy.common.messaging.Message;
+import org.daisy.common.messaging.MessageAccessor;
+import org.daisy.pipeline.job.Job;
+import org.daisy.pipeline.job.JobFactory;
+import org.daisy.pipeline.job.JobResult;
+import org.daisy.pipeline.script.BoundScript;
+import org.daisy.pipeline.script.ScriptRegistry;
+
+import com.versusoft.packages.ooo.odt2daisy.Odt2Daisy;
+
+/**
+ * Converts documents to PEF with the DAISY Pipeline.
+ *
+ * <ul>
+ * <li>ODT, the way luisterpunt-bulktool does: odt2daisy turns the ODT into DAISY XML (DTBook), and
+ * the Pipeline's dtbook-to-pef script turns that into PEF.</li>
+ * <li>HTML (XHTML), the way Statped's bok_to_pef does: four "prepare for braille" stylesheets, each
+ * followed by a clean-up, then the Pipeline's html-to-pef script with Statped's braille style
+ * sheet.</li>
+ * </ul>
+ *
+ * <p>Brailleify loads this class, the Pipeline and odt2daisy in a class loader of their own,
+ * because the Pipeline bundles its own versions of Dotify and braille-utils. The public methods
+ * therefore only use JDK types. Create one instance and reuse it: the Pipeline stays loaded, so
+ * later conversions are faster.</p>
+ */
+public final class PipelineConverter {
+
+	/** Converts ODT through DAISY XML (dtbook-to-pef). */
+	public static final String ODT = "odt";
+	/** Converts HTML with Statped's preparation (html-to-pef). */
+	public static final String HTML = "html";
+
+	private static final long POLL_INTERVAL_MS = 250;
+	private static final String STATPED = "statped/";
+	private static final String STATPED_STYLE_SHEET = "braille.scss";
+	private static final List<String> STATPED_STEPS = Arrays.asList(
+			"prepare-for-braille.xsl", "pre-processing.xsl", "add-table-classes.xsl", "insert-boilerplate.xsl");
+	private static final String STATPED_CLEAN_UP = "post-processing.xsl";
+	private static final List<String> STATPED_FILES = Arrays.asList(
+			"prepare-for-braille.xsl", "pre-processing.xsl", "add-table-classes.xsl", "insert-boilerplate.xsl",
+			STATPED_CLEAN_UP, STATPED_STYLE_SHEET);
+	// Options that insert-boilerplate.xsl also takes, so the title page matches the page size.
+	private static final List<String> BOILERPLATE_PARAMETERS = Arrays.asList("page-width", "page-height");
+
+	private final ScriptRegistry scriptRegistry;
+	private final JobFactory jobFactory;
+	private final TransformerFactory transformerFactory;
+
+	/**
+	 * Starts the DAISY Pipeline.
+	 */
+	public PipelineConverter() {
+		ClassLoader own = PipelineConverter.class.getClassLoader();
+		this.scriptRegistry = first(ServiceLoader.load(ScriptRegistry.class, own), "ScriptRegistry");
+		this.jobFactory = first(ServiceLoader.load(JobFactory.class, own), "JobFactory");
+		for (String script : new String[] {"dtbook-to-pef", "html-to-pef"}) {
+			if (scriptRegistry.getScript(script) == null) {
+				throw new IllegalStateException("The DAISY Pipeline has no " + script + " script");
+			}
+		}
+		// The prepare-for-braille stylesheets are XSLT 2.0, so use the Pipeline's Saxon.
+		this.transformerFactory = TransformerFactory.newInstance("net.sf.saxon.TransformerFactoryImpl", own);
+	}
+
+	/**
+	 * Converts a document to PEF.
+	 *
+	 * @param route {@link #ODT} or {@link #HTML}
+	 * @param source the document
+	 * @param pef the PEF file to write; it is replaced if it exists
+	 * @param options options for the Pipeline script (dtbook-to-pef for ODT, html-to-pef for HTML),
+	 *        for example {@code page-width}, {@code page-height} and {@code stylesheet-parameters}
+	 * @param messages receives the conversion's progress messages, may be null
+	 * @param progress receives the progress from 0 to 1, may be null
+	 * @return the conversion log, a temporary file
+	 * @throws IOException if the conversion fails. The message includes the errors reported by the
+	 *         Pipeline and the location of the log.
+	 */
+	public synchronized File convert(String route, File source, File pef, Map<String, String> options,
+			Consumer<String> messages, DoubleConsumer progress) throws IOException {
+		Consumer<String> out = messages != null ? messages : m -> {};
+		DoubleConsumer prog = progress != null ? progress : p -> {};
+		if (!source.isFile()) {
+			throw new IOException("File not found: " + source);
+		}
+		File work = Files.createTempDirectory("brailleify-convert").toFile();
+		Thread thread = Thread.currentThread();
+		ClassLoader oldContext = thread.getContextClassLoader();
+		thread.setContextClassLoader(PipelineConverter.class.getClassLoader());
+		try {
+			prog.accept(0);
+			if (ODT.equals(route)) {
+				out.accept("Converting " + source.getName() + " to DAISY XML");
+				File dtbook = toDtbook(source.getAbsoluteFile(), work);
+				prog.accept(0.2);
+				out.accept("Converting DAISY XML to braille");
+				return runScript("dtbook-to-pef", dtbook, null, pef, options, out, p -> prog.accept(0.2 + 0.8 * p));
+			} else if (HTML.equals(route)) {
+				File styles = copyStatpedFiles(work);
+				File prepared = prepareForBraille(source.getAbsoluteFile(), work, styles, options, out);
+				prog.accept(0.2);
+				out.accept("Converting HTML to braille");
+				return runScript("html-to-pef", prepared, new File(styles, STATPED_STYLE_SHEET), pef, options, out,
+						p -> prog.accept(0.2 + 0.8 * p));
+			} else {
+				throw new IllegalArgumentException("Unknown conversion: " + route);
+			}
+		} finally {
+			thread.setContextClassLoader(oldContext);
+			deleteRecursively(work);
+		}
+	}
+
+	/** ODT to DTBook, as in luisterpunt-bulktool's odt2daisy.java. */
+	private static File toDtbook(File odt, File work) throws IOException {
+		File dtbook = new File(work, odt.getName().replaceAll("\\.[^.]*$", "") + ".xml");
+		File images = new File(work, "images");
+		images.mkdirs();
+		// odt2daisy changes the JVM's default locale while it runs, and doesn't restore it if it
+		// fails. That would also change Brailleify's language, so restore it here in every case.
+		Locale locale = Locale.getDefault();
+		try {
+			Odt2Daisy odt2daisy = new Odt2Daisy(odt.getPath());
+			odt2daisy.init();
+			odt2daisy.setUidParam("no-uid");
+			odt2daisy.setWriteCSSParam(false);
+			odt2daisy.paginationProcessing();
+			odt2daisy.correctionProcessing();
+			odt2daisy.convertAsDTBook(dtbook.getPath(), images.getName());
+			if (!new Odt2Daisy(null).validateDTD(dtbook.getPath())) {
+				throw new IOException("The ODT file was converted to invalid DAISY XML");
+			}
+		} catch (IOException e) {
+			throw e;
+		} catch (Exception e) {
+			throw new IOException("Could not convert " + odt.getName() + " to DAISY XML: " + e.getMessage(), e);
+		} finally {
+			Locale.setDefault(locale);
+		}
+		return dtbook;
+	}
+
+	/**
+	 * Copies Statped's stylesheets and braille style sheet to a folder. The Pipeline can't read
+	 * the style sheet from inside a jar.
+	 */
+	private static File copyStatpedFiles(File work) throws IOException {
+		File dir = new File(work, "statped");
+		dir.mkdirs();
+		for (String name : STATPED_FILES) {
+			try (InputStream in = PipelineConverter.class.getResourceAsStream(STATPED + name)) {
+				if (in == null) {
+					throw new IOException("Missing resource: " + STATPED + name);
+				}
+				Files.copy(in, new File(dir, name).toPath());
+			}
+		}
+		return dir;
+	}
+
+	/**
+	 * Runs Statped's prepare-for-braille stylesheets, each followed by the clean-up, as
+	 * bok_to_pef's prepare_for_pef.py does.
+	 */
+	private File prepareForBraille(File html, File work, File styles, Map<String, String> options,
+			Consumer<String> out) throws IOException {
+		Templates cleanUp = compile(new File(styles, STATPED_CLEAN_UP));
+		File current = html;
+		int step = 0;
+		for (String name : STATPED_STEPS) {
+			step++;
+			out.accept("Preparing for braille (" + step + "/" + STATPED_STEPS.size() + "): " + name);
+			File transformed = new File(work, "step-" + step + ".xhtml");
+			Transformer transformer = newTransformer(compile(new File(styles, name)));
+			if ("insert-boilerplate.xsl".equals(name) && options != null) {
+				for (String parameter : BOILERPLATE_PARAMETERS) {
+					if (options.containsKey(parameter)) {
+						transformer.setParameter(parameter, options.get(parameter));
+					}
+				}
+			}
+			transform(transformer, current, transformed, name);
+			File cleaned = new File(work, "step-" + step + "-cleaned.xhtml");
+			transform(newTransformer(cleanUp), transformed, cleaned, STATPED_CLEAN_UP);
+			current = cleaned;
+		}
+		// Keep the original name: the Pipeline uses it for the PEF's file name.
+		File prepared = new File(work, html.getName().replaceAll("\\.[^.]*$", "") + ".xhtml");
+		Files.copy(current.toPath(), prepared.toPath(), StandardCopyOption.REPLACE_EXISTING);
+		return prepared;
+	}
+
+	private Templates compile(File stylesheet) throws IOException {
+		try {
+			return transformerFactory.newTemplates(new StreamSource(stylesheet));
+		} catch (TransformerException e) {
+			throw new IOException("Could not load " + stylesheet.getName() + ": " + e.getMessageAndLocation(), e);
+		}
+	}
+
+	private static Transformer newTransformer(Templates templates) throws IOException {
+		try {
+			return templates.newTransformer();
+		} catch (TransformerException e) {
+			throw new IOException("Could not start an XSLT transformation: " + e.getMessage(), e);
+		}
+	}
+
+	private static void transform(Transformer transformer, File input, File output, String name) throws IOException {
+		try {
+			transformer.transform(new StreamSource(input), new StreamResult(output));
+		} catch (TransformerException e) {
+			String hint = input.getName().endsWith(".html") || input.getName().endsWith(".htm")
+					? " The HTML file must be well-formed XHTML." : "";
+			throw new IOException("Preparing for braille failed in " + name + ": " + e.getMessageAndLocation() + hint, e);
+		}
+	}
+
+	/** Runs a Pipeline script, based on the job-running code in luisterpunt-bulktool's main.java. */
+	private File runScript(String scriptId, File source, File stylesheet, File pef, Map<String, String> options,
+			Consumer<String> out, DoubleConsumer progress) throws IOException {
+		BoundScript.Builder script = new BoundScript.Builder(scriptRegistry.getScript(scriptId).load())
+				.withInput("source", source)
+				.withOption("include-pef", "true");
+		if (stylesheet != null) {
+			script.withOption("stylesheet", stylesheet.toURI().toString());
+		}
+		if (options != null) {
+			for (Map.Entry<String, String> option : options.entrySet()) {
+				script.withOption(option.getKey(), option.getValue());
+			}
+		}
+		com.google.common.base.Optional<Job> created = jobFactory.newJob(script.build()).build();
+		if (!created.isPresent()) {
+			throw new IOException("The DAISY Pipeline could not create a conversion job");
+		}
+		Job job = created.get();
+		try {
+			Thread runner = new Thread(job, "brailleify-pipeline-job");
+			runner.setDaemon(true);
+			runner.start();
+			MessageAccessor accessor = job.getMonitor().getMessageAccessor();
+			int last = -1;
+			while (runner.isAlive()) {
+				last = report(accessor, last, out);
+				progress.accept(accessor.getProgress().doubleValue());
+				try {
+					runner.join(POLL_INTERVAL_MS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new IOException("The conversion was interrupted", e);
+				}
+			}
+			report(accessor, last, out);
+			File log = copyLog(job);
+			if (job.getStatus() != Job.Status.SUCCESS) {
+				StringBuilder errors = new StringBuilder();
+				for (Message m : accessor.getErrors()) {
+					errors.append("\n").append(m.getText());
+				}
+				throw new IOException("The conversion to braille failed (" + job.getStatus() + ")." + errors
+						+ (log != null ? "\nLog: " + log : ""));
+			}
+			Collection<JobResult> results = job.getResults().getResults("pef");
+			if (results.isEmpty()) {
+				throw new IOException("The conversion to braille produced no PEF file");
+			}
+			try (InputStream in = results.iterator().next().read()) {
+				Files.copy(in, pef.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+			progress.accept(1);
+			return log;
+		} finally {
+			job.close();
+		}
+	}
+
+	/** Passes on the job's new messages, except debug and trace messages. Returns the last sequence number seen. */
+	private static int report(MessageAccessor accessor, int last, Consumer<String> out) {
+		for (Message m : accessor.createFilter().greaterThan(last).getMessages()) {
+			if (m.getLevel() != Message.Level.DEBUG && m.getLevel() != Message.Level.TRACE && m.getText() != null) {
+				out.accept(m.getText());
+			}
+			last = Math.max(last, m.getSequence());
+		}
+		return last;
+	}
+
+	private static File copyLog(Job job) {
+		try {
+			File log = File.createTempFile("brailleify-conversion-", ".log");
+			Files.copy(new File(job.getLogFile()).toPath(), log.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			return log;
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private static <T> T first(Iterable<T> services, String name) {
+		Iterator<T> i = services.iterator();
+		if (!i.hasNext()) {
+			throw new IllegalStateException("The DAISY Pipeline's " + name + " was not found");
+		}
+		return i.next();
+	}
+
+	private static void deleteRecursively(File dir) {
+		try (Stream<java.nio.file.Path> paths = Files.walk(dir.toPath())) {
+			paths.sorted(Comparator.reverseOrder()).map(java.nio.file.Path::toFile).forEach(File::delete);
+		} catch (IOException e) {
+			// Temporary files only.
+		}
+	}
+}

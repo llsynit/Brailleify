@@ -59,6 +59,8 @@ the "user home folder" is scanned, but it can be changed by clicking the `Select
 
 A source document is a document that isn't braille yet, but can be. To convert one, click **Convert to braille** in the toolbar, or use the menu item `File/Convert document to braille...`.
 
+HTML files (well-formed XHTML) are converted with the DAISY Pipeline, prepared the way Statped prepares books for braille: a new title page and notes on the braille edition, better volume breaks, and Norwegian 6-dot braille. The converter panel offers the page width and height (38 characters by 29 lines by default) and the maximum number of sheets per volume (50 by default).
+
 Word processor files (.odt) are converted with the DAISY Pipeline. The converter panel then offers the braille code (Dutch 6-dot by default), the page width and height (30 characters by 28 lines by default), printing on both sides, and the maximum number of sheets per volume (36 by default).
 
 When importing, a connection with the source document is maintained until the result is saved as a PEF-file. 

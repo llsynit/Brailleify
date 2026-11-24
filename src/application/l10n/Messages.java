@@ -116,6 +116,7 @@ public enum Messages {
 	LABEL_MAKE("label-make"),
 	LABEL_GENERAL("label-general"),
 	LABEL_PIPELINE_CONVERSION("label-pipeline-conversion"),
+	LABEL_PIPELINE_CONVERSION_STATPED("label-pipeline-conversion-statped"),
 	OPTION_BRAILLE_CODE("option-braille-code"),
 	OPTION_BRAILLE_CODE_DUTCH_6_DOT("option-braille-code-dutch-6-dot"),
 	OPTION_BRAILLE_CODE_DUTCH_8_DOT("option-braille-code-dutch-8-dot"),

@@ -369,7 +369,8 @@ Size: S.
 - [ ] Add automated conversion tests.
 - [ ] Update the user guide in [docs/](docs/): how to open an `.odt` file and the conversion
   settings.
-- [ ] Add the DAISY Pipeline, odt2daisy and the bulktool to [docs/Notice.md](docs/Notice.md).
+- [ ] Add the DAISY Pipeline, odt2daisy, the bulktool and Statped's bok_to_pef stylesheets to
+  [docs/Notice.md](docs/Notice.md).
 
 Notes:
 
@@ -381,7 +382,34 @@ Size: S–M each.
 
 - [ ] DAISY XML (DTBook): the bulktool already supports it, so it mostly needs adding to the
   file types.
-- [ ] HTML, through the Pipeline's `html-to-pef` script.
+- [x] HTML (XHTML), through the Pipeline's `html-to-pef` script, prepared the way Statped's
+  bok_to_pef does (llsynit/bok_to_pef, commit `1872eef`):
+  - The four prepare-for-braille stylesheets run in order (`prepare-for-braille.xsl`,
+    `pre-processing.xsl`, `add-table-classes.xsl`, `insert-boilerplate.xsl`), each followed by
+    the clean-up from bok_to_pef's `prepare_for_pef.py`, rewritten as `post-processing.xsl`.
+    The files are in
+    [pipeline-bridge/src/main/resources/brailleify/pipeline/statped](pipeline-bridge/src/main/resources/brailleify/pipeline/statped/).
+  - `html-to-pef` runs with Statped's `braille.scss` and bok_to_pef's default options: transform
+    `(formatter:dotify)(translator:liblouis)(dots:6)(grade:0)`, 38 × 29 pages, hyphenation at
+    page breaks except at volume breaks, and the style sheet parameters
+    `(skip-margin-top-of-page:true)(toc-depth:2)(include-production-notes:true)(hyphenation:none)`
+    `(allow-volume-break-inside-leaf-section-factor:10)(prefer-volume-break-before-higher-level-factor:1)`
+    `(maximum-number-of-sheets:50)`. The converter panel shows page width, page height and
+    maximum sheets per volume.
+  - In Pipeline 1.15.5, `toc-depth`, `include-production-notes`, `hyphenation` and the two
+    volume-break factors aren't script options (the Pipeline rejects them), so they are passed as
+    style sheet parameters. With `hyphenation:none`, Statped's `braille.scss` still turns on
+    automatic hyphenation for Norwegian text (`@if $hyphenation and $force-norwegian`), as in
+    bok_to_pef.
+  - Tested: [PipelineEngineTest](test/application/pipeline/PipelineEngineTest.java) converts
+    [sample-book.xhtml](test/application/pipeline/resource-files/sample-book.xhtml); the result
+    has Statped's title page, tables of contents for the book and the volume, and the notes on
+    the braille edition, in Norwegian 6-dot braille on 38 × 29 pages. Converting through the real
+    window shows the Statped options and the preview.
+  - HTML files that are converted (Convert, drag and drop) now go to the Pipeline instead of
+    Dotify. They must be well-formed XHTML, because the stylesheets read XML.
+  - **Licence (open):** bok_to_pef has no licence file, and `insert-boilerplate.xsl` appears to
+    be based on NLB's stylesheets. Confirm before distributing Brailleify publicly.
 - [ ] Word `.docx`: check whether the Pipeline supports it.
 
 Notes:

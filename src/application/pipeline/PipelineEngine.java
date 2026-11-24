@@ -26,7 +26,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Converts ODT files to PEF with the DAISY Pipeline, the way luisterpunt-bulktool does.
+ * Converts documents to PEF with the DAISY Pipeline: ODT files the way luisterpunt-bulktool does,
+ * and HTML files the way Statped's bok_to_pef does.
  *
  * <p>The Pipeline bundles its own versions of Dotify and braille-utils, which clash with
  * Brailleify's. So the converter (the pipeline-bridge module) and the Pipeline are kept off
@@ -44,7 +45,24 @@ public final class PipelineEngine {
 	/** System property with the converter's jars, as a path list. */
 	public static final String PATH_PROPERTY = "brailleify.pipeline.path";
 	private static final String LOG_DIR_PROPERTY = "org.daisy.pipeline.logdir";
-	private static final String CONVERTER_CLASS = "brailleify.pipeline.OdtToPefConverter";
+	private static final String CONVERTER_CLASS = "brailleify.pipeline.PipelineConverter";
+
+	/**
+	 * The kinds of conversion. The names must match the constants in the converter
+	 * (brailleify.pipeline.PipelineConverter).
+	 */
+	public enum Route {
+		/** ODT through DAISY XML, with the Pipeline's dtbook-to-pef script (luisterpunt-bulktool). */
+		ODT("odt"),
+		/** HTML with Statped's preparation and the Pipeline's html-to-pef script (bok_to_pef). */
+		HTML("html");
+
+		private final String id;
+
+		Route(String id) {
+			this.id = id;
+		}
+	}
 	private static final Logger logger = Logger.getLogger(PipelineEngine.class.getCanonicalName());
 
 	private static PipelineEngine instance;
@@ -69,12 +87,12 @@ public final class PipelineEngine {
 		try {
 			Class<?> type = loader.loadClass(CONVERTER_CLASS);
 			this.converter = type.getConstructor().newInstance();
-			this.convert = type.getMethod("convert", File.class, File.class, Map.class, Consumer.class,
-					DoubleConsumer.class);
+			this.convert = type.getMethod("convert", String.class, File.class, File.class, Map.class,
+					Consumer.class, DoubleConsumer.class);
 		} catch (InvocationTargetException e) {
 			throw new IOException("Could not start the DAISY Pipeline: " + e.getCause(), e.getCause());
 		} catch (ReflectiveOperationException e) {
-			throw new IOException("Could not load the ODT converter", e);
+			throw new IOException("Could not load the DAISY Pipeline converter", e);
 		} finally {
 			thread.setContextClassLoader(oldContext);
 		}
@@ -83,7 +101,7 @@ public final class PipelineEngine {
 	/**
 	 * Returns true if the converter's jars are installed.
 	 *
-	 * @return true if ODT files can be converted
+	 * @return true if ODT and HTML files can be converted with the Pipeline
 	 */
 	public static boolean isAvailable() {
 		return !findJars().isEmpty();
@@ -100,7 +118,7 @@ public final class PipelineEngine {
 		if (instance == null) {
 			List<URL> jars = findJars();
 			if (jars.isEmpty()) {
-				throw new IOException("The ODT converter isn't installed (no DAISY Pipeline jars found)");
+				throw new IOException("The DAISY Pipeline converter isn't installed (no Pipeline jars found)");
 			}
 			long start = System.currentTimeMillis();
 			instance = new PipelineEngine(jars);
@@ -110,22 +128,23 @@ public final class PipelineEngine {
 	}
 
 	/**
-	 * Converts an ODT file to PEF.
+	 * Converts a document to PEF.
 	 *
-	 * @param odt the ODT file
+	 * @param route the kind of conversion
+	 * @param source the document (an ODT file for {@link Route#ODT}, an XHTML file for {@link Route#HTML})
 	 * @param pef the PEF file to write; it is replaced if it exists
-	 * @param options options for the Pipeline's dtbook-to-pef script, for example
-	 *        {@code page-width}, {@code page-height}, {@code duplex} and {@code braille-code}
+	 * @param options options for the Pipeline script (dtbook-to-pef or html-to-pef), for example
+	 *        {@code page-width}, {@code page-height} and {@code stylesheet-parameters}
 	 * @param messages receives progress messages, may be null
 	 * @param progress receives the progress from 0 to 1, may be null
 	 * @return the conversion log, a temporary file, or null if it couldn't be copied
 	 * @throws IOException if the conversion fails
 	 */
-	public File convert(File odt, File pef, Map<String, String> options, Consumer<String> messages,
+	public File convert(Route route, File source, File pef, Map<String, String> options, Consumer<String> messages,
 			DoubleConsumer progress) throws IOException {
 		try {
-			return (File)convert.invoke(converter, odt, pef, options == null ? Collections.emptyMap() : options,
-					messages, progress);
+			return (File)convert.invoke(converter, route.id, source, pef,
+					options == null ? Collections.emptyMap() : options, messages, progress);
 		} catch (InvocationTargetException e) {
 			Throwable cause = e.getCause();
 			if (cause instanceof IOException) {
@@ -133,7 +152,7 @@ public final class PipelineEngine {
 			}
 			throw new IOException("The conversion failed: " + cause, cause);
 		} catch (IllegalAccessException e) {
-			throw new IOException("Could not call the ODT converter", e);
+			throw new IOException("Could not call the DAISY Pipeline converter", e);
 		}
 	}
 
