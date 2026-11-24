@@ -218,8 +218,8 @@ publishing {
 				}
 				licenses {
 					license {
-						name = 'LGPL'
-						url = 'http://www.gnu.org/licenses/lgpl.html'
+						name = 'GNU General Public License, version 3 or later'
+						url = 'https://www.gnu.org/licenses/gpl-3.0.html'
 					}
 				}
 				developers {

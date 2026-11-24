@@ -1,0 +1,364 @@
+# Work plan: ODT to braille in Brailleify, based on luisterpunt-bulktool
+
+**How to mark progress:** change `- [ ]` to `- [x]`. Tick the task boxes as you go. Tick a work
+package in the overview when all its tasks are done, or when you decide to drop it (note why
+under the package).
+
+## What luisterpunt-bulktool does
+
+luisterpunt-bulktool is a small conversion tool made for the Luisterpuntbibliotheek, the Flemish
+library for blind and visually impaired readers. It has no windows or buttons: you run it by
+typing a command, give it one document, and say what you want back.
+
+**What goes in:**
+
+- a word-processor document in OpenDocument format (`.odt`, as made by LibreOffice), or
+- a DAISY XML file (`.xml`, a structured document format used for accessible books).
+
+**What comes out (you choose one):**
+
+1. **A braille file for printing (`.brf`)**, to send to a braille embosser (a printer that
+   punches raised dots into paper).
+2. **E-braille:** a web page whose text is written in braille characters, for reading on a
+   braille display.
+3. **DAISY XML:** it converts the `.odt` to the structured DAISY format and stops there.
+
+**Settings you can change:**
+
+- 6-dot or 8-dot braille
+- print on one side of the paper or both
+- the maximum number of sheets per volume (a long book is split into several braille volumes;
+  the default is 36 sheets)
+- whether capital letters are marked in braille
+
+The page size is fixed at 30 characters per line and 28 lines per page.
+
+**How it does it:** the tool does very little itself. It hands the work to the DAISY Pipeline,
+which is built into the tool as a Java library (no separate Pipeline install is needed). The
+Pipeline:
+
+1. reads the document and works out its structure: headings, paragraphs, lists, page numbers;
+2. translates the text into braille;
+3. lays it out in braille pages and volumes, with page numbers and a table of contents;
+4. saves the result in the format you asked for.
+
+It also saves a log file next to the result, so you can see what happened if something goes
+wrong.
+
+Example:
+
+    java -jar main.jar brf mybook.odt output-folder --dots 6 --duplex true
+
+This turns `mybook.odt` into a 6-dot braille file for double-sided printing.
+
+**What it doesn't do:** it has no preview, editor or embosser settings screen; Brailleify has
+all of those. It only accepts `.odt` and DAISY XML (no plain text, HTML or Word `.docx`).
+
+## What we want to do
+
+Let people open an `.odt` file in Brailleify, convert it to braille the same way
+luisterpunt-bulktool does, and then see the result in Brailleify as it shows braille files
+today, ready to preview, edit and emboss.
+
+## Overview
+
+- [ ] [WP1: Switch Brailleify to GPL-3.0](#wp1-switch-brailleify-to-gpl-30)
+- [ ] [WP2: Open an ODT file and convert it as luisterpunt-bulktool does](#wp2-open-an-odt-file-and-convert-it-as-luisterpunt-bulktool-does)
+- [ ] [WP3: Show the result the way Brailleify does now](#wp3-show-the-result-the-way-brailleify-does-now)
+- [ ] [WP4: Packaging and installers](#wp4-packaging-and-installers)
+- [ ] [WP5: Tests, documentation and credits](#wp5-tests-documentation-and-credits)
+- [ ] [WP6: More input formats (optional)](#wp6-more-input-formats-optional)
+- [ ] [WP7: More output formats (optional)](#wp7-more-output-formats-optional)
+
+**Order:** WP1 → WP2 → WP3 → WP4 → WP5. WP6 and WP7 can follow a first release.
+
+The riskiest part is WP2's proof of concept and dependency step. If the Pipeline's built-in
+Dotify and Saxon can't sit alongside Brailleify's, the fallback is to run the Pipeline in a
+separate Java process that Brailleify starts and stops itself. It would still ship inside
+Brailleify's installer.
+
+---
+
+## WP1: Switch Brailleify to GPL-3.0
+
+Why: luisterpunt-bulktool is GPL-3.0. Switching lets Brailleify reuse its code (the Java
+steps, the XProc scripts and the braille style sheet) instead of rewriting it. Brailleify's
+code from Dotify Studio is LGPL-2.1 "or any later version", which allows it to be used in a
+GPL-3.0 program.
+
+Size: S.
+
+- [x] Check that every library Brailleify ships is compatible with GPL-3.0 (LGPL, Apache-2.0,
+  MIT and BSD are), including the DAISY Pipeline.
+- [x] Replace [LICENSE](LICENSE) with the GPL-3.0 text.
+- [x] Keep the existing copyright and LGPL notices in the files that came from Dotify Studio.
+- [x] Update the licence badge and section in [README.md](README.md).
+- [x] Update the licence in the `pom` block of [build.gradle](build.gradle).
+- [x] Update [docs/Notice.md](docs/Notice.md): Brailleify is GPL-3.0, based on Dotify Studio
+  (LGPL-2.1 or later).
+- [ ] Note the bulktool's copyright (Luisterpuntbibliotheek) on any files copied from it in WP2.
+
+This is a general plan, not legal advice. If Brailleify is distributed by an organisation, have
+its legal contact confirm the switch.
+
+Notes:
+
+- Licences checked: Brailleify's 52 runtime libraries are LGPL, Apache-2.0, BSD or MIT, apart
+  from Saxon (below). The DAISY Pipeline (`org.daisy.pipeline:assembly`) is LGPL-3.0. odt2daisy
+  and JODL are LGPL-3.0 or later. All are compatible with GPL-3.0.
+- **Open point: Saxon.** `org.daisy.libs:saxon-he:9.5.1.5` (pulled in by braille-utils.pef-tools,
+  dotify.formatter.impl and dotify.task.impl) is listed under the Mozilla Public License 1.0,
+  which isn't compatible with the GPL. Newer Saxon-HE versions use MPL-2.0, which is. Check in
+  WP2 whether the Pipeline's newer Saxon can replace 9.5 for the whole app.
+- The old licence text is kept as [LICENSE.LGPL-2.1](LICENSE.LGPL-2.1), because the code from
+  Dotify Studio stays under it. None of the source files carry per-file licence headers.
+- The bulktool's copyright notice is added when its files are copied in (WP2).
+
+## WP2: Open an ODT file and convert it as luisterpunt-bulktool does
+
+**Already in Brailleify:** Brailleify can already open `.odt` (and Word `.docx`) files. Its
+Dotify engine converts them through HTML to PEF (the `OdtTask` in `docs-to-html`). This work
+package adds the bulktool's route through the DAISY Pipeline, which keeps more of the document's
+structure and adds Dutch braille through liblouis, volumes and a table of contents. WP3 decides
+which engine handles `.odt` files.
+
+Goal: when a user opens an `.odt` file in Brailleify, it is converted with the same steps as the
+bulktool's `brf` format (ODT → DAISY XML → braille), but the result is kept as a PEF file (the
+braille format Brailleify works with and can display) instead of being turned into `.brf`.
+
+The `.brf` step isn't needed in the conversion, because Brailleify already turns PEF into
+embosser output when the user prints:
+
+- **Emboss (print):** [EmbossTask.java](src/application/ui/preview/EmbossTask.java) reads the
+  PEF, converts it on the fly to the selected embosser's format with the braille table set in
+  Brailleify's embosser settings, and sends it to the printer.
+- **Export to text:** [PefExportActions.java](src/application/ui/impl/export/PefExportActions.java)
+  saves the PEF as a braille text file with a chosen table, which gives a `.brf` file.
+
+Size: L.
+
+### Clarify first
+
+- [ ] Compare a sample `.odt` converted by Brailleify's existing route with the bulktool's
+  result, to confirm what the Pipeline route adds.
+- [ ] Accept the Pipeline developers' offer to update the bulktool code to the latest Pipeline
+  API.
+- [ ] Ask the Pipeline developers:
+  - [ ] What is the current assembly version, and does it run on Java 21 without OSGi (plain
+    `ServiceLoader`)?
+  - [ ] Does it bundle its own Dotify, Saxon and liblouis? If so, which versions?
+  - [ ] Is there a released Maven artifact for odt2daisy, or does the Pipeline now read ODT
+    itself? (The bulktool builds odt2daisy from source, from the odt2daisy and JODL git
+    submodules.)
+  - [ ] Where do the Pipeline's temp, log and data folders go, and how are they set?
+  - [ ] Can a running job be cancelled?
+- [ ] Decide which braille code and language to use by default.
+
+### Proof of concept outside Brailleify
+
+- [ ] Create a separate small Gradle project with the Pipeline assembly and odt2daisy.
+- [ ] Run the conversion on one sample `.odt` file and save the PEF.
+- [ ] Run it on Java 21 on macOS and on Windows.
+- [ ] Record the download size and startup time.
+
+**Done when:** a PEF comes out and opens in Brailleify.
+
+### Inside Brailleify
+
+- [ ] Add the Pipeline assembly and odt2daisy to [build.gradle](build.gradle).
+- [ ] Resolve conflicts with Brailleify's existing Dotify 5.x, Streamline, braille-utils,
+  Saxon (currently excluded) and slf4j dependencies.
+- [ ] Copy the bulktool's ODT step (`odt2daisy.java`) and register it.
+- [ ] Add an "ODT to PEF" script based on the bulktool's `text-to-brf.xpl`, ending after the
+  PEF step (leave out the PEF → BRF step).
+- [ ] Add the braille style sheet based on the bulktool's `braille.scss`.
+- [ ] Pass the settings to the conversion: dots, duplex, maximum sheets per volume, capital
+  letters.
+- [ ] Write a `PipelineConverter` that runs the job in the background, based on the job part of
+  the bulktool's `main.java`.
+- [ ] Send the job's progress messages to Brailleify, and keep the job log for error reports.
+
+**Done when:** opening an `.odt` file in Brailleify produces a PEF file, and the existing
+conversions still work (`./gradlew build` passes).
+
+Notes:
+
+-
+
+## WP3: Show the result the way Brailleify does now
+
+Goal: after conversion, the user sees the braille in Brailleify's usual preview, and can edit,
+validate, export and emboss it as with any other braille file.
+
+Size: M.
+
+- [ ] Decide how `.odt` files are handled now that there are two engines: the Pipeline route
+  only, or a choice between the Pipeline and the existing Dotify route.
+- [ ] Route `.odt` files to the `PipelineConverter` from WP2, through the existing conversion
+  and preview flow in [DotifyController.java](src/application/ui/preview/DotifyController.java).
+- [ ] Open the resulting PEF in the preview, as for other converted files.
+- [ ] Re-run the conversion when the `.odt` file changes, as Brailleify does for other source
+  files.
+- [ ] Show the conversion settings (dots, duplex, maximum sheets, capital letters) in the
+  existing options panel.
+- [ ] Show progress while converting, and a clear message if the conversion fails.
+- [ ] Translate the new labels into English, Swedish and Norwegian.
+- [ ] Check that edit, validate, export and emboss work on the converted file.
+- [ ] Check that printing gives the same braille as the bulktool's `.brf`. The bulktool uses
+  table `DE_DE`, charset `IBM00858`, DOS line endings and padding. Find the matching table and
+  embosser settings in Brailleify, and make them the default for converted `.odt` files if
+  needed.
+
+**Done when:** a user can open an `.odt` file and emboss the result without leaving Brailleify.
+
+Notes:
+
+-
+
+## WP4: Packaging and installers
+
+Size: M.
+
+- [ ] Make sure each installer contains the native libraries (such as liblouis) for its platform:
+  - [ ] macOS Apple Silicon
+  - [ ] macOS Intel
+  - [ ] Windows x64
+- [ ] Move the Pipeline's temp, log and data folders to a user-writable location (on Windows,
+  `C:\Program Files\Brailleify` isn't writable).
+- [ ] Check how much bigger the installers get.
+- [ ] Extend `brailleify-installer/scripts/test-dmg.sh` and `test-msi.ps1` to convert one
+  `.odt` file, so CI catches problems on each platform.
+- [ ] Register `.odt` as a file type Brailleify can open (Windows installer and macOS app), if
+  wanted.
+
+Notes:
+
+-
+
+## WP5: Tests, documentation and credits
+
+Size: S.
+
+- [ ] Add sample `.odt` files (the bulktool's test files can be reused under GPL-3.0).
+- [ ] Add automated conversion tests.
+- [ ] Update the user guide in [docs/](docs/): how to open an `.odt` file and the conversion
+  settings.
+- [ ] Add the DAISY Pipeline, odt2daisy and the bulktool to [docs/Notice.md](docs/Notice.md).
+
+Notes:
+
+-
+
+## WP6: More input formats (optional)
+
+Size: S–M each.
+
+- [ ] DAISY XML (DTBook): the bulktool already supports it, so it mostly needs adding to the
+  file types.
+- [ ] HTML, through the Pipeline's `html-to-pef` script.
+- [ ] Word `.docx`: check whether the Pipeline supports it.
+
+Notes:
+
+-
+
+## WP7: More output formats (optional)
+
+Size: S.
+
+- [ ] Saving a `.brf` file: Brailleify's "Export to text"
+  ([PefExportActions.java](src/application/ui/impl/export/PefExportActions.java)) already saves
+  PEF as braille text with a chosen table. Check whether it matches the bulktool's `.brf`
+  (charset `IBM00858`, DOS line endings, padding). If not, add a "Save as BRF" option with those
+  settings.
+- [ ] E-braille HTML, based on the bulktool's `text-to-ebraille.xpl`, only if it's needed.
+
+Notes:
+
+-
+
+---
+
+## Appendix: how luisterpunt-bulktool works
+
+### It calls the DAISY Pipeline API
+
+It calls the Pipeline's Java API directly, inside its own Java process. It doesn't use the
+Pipeline web service or the Pipeline command line. It depends on a single Maven artifact,
+`org.daisy.pipeline:assembly:1.15.0`, which brings in almost the whole Pipeline (everything
+except the web service and persistence parts).
+
+### The job-running code (`main.java`)
+
+1. Gets the `ScriptRegistry` and `JobFactory` with `java.util.ServiceLoader`. The Pipeline runs
+   without OSGi here.
+2. Picks a script by ID (`odt-to-dtbook`, `text-to-brf`, `text-to-ebraille` or `odt2braille`).
+3. Builds the job input with `BoundScript.Builder`: `withInput("source", file)`,
+   `withInput("stylesheet", braille.scss)` and `withOption("stylesheet-parameters", ...)`.
+4. Uses `CssAnalyzer` to read the variables declared in the style sheet, checks the user's
+   `--parameters` against them, and passes the matching ones as stylesheet parameters.
+5. Creates the job (`jobFactory.newJob(...).build().get()`) and runs it on its own thread.
+6. Checks the job status every second and prints new INFO messages, including the nested
+   messages inside `ProgressMessage`.
+7. On success, copies each result (`job.getResults().getResults("result")`) to the output
+   folder, choosing a new name instead of overwriting, and copies the job's log file next to it.
+
+The part that talks to the Pipeline is about 60 lines. The rest is argument parsing, file
+handling and starting a bundled Java when the current one is older than Java 8.
+
+### What it adds on top of the Pipeline
+
+- **Its own scripts** (`scripts.java`, registered in `META-INF/services`), each an XProc file
+  that reuses standard Pipeline modules:
+  - `text-to-brf.xpl`: ODT → DTBook (with odt2daisy) or loads DTBook. Then DTBook → PEF with
+    the Pipeline's `px:dtbook-to-pef`. Then PEF → BRF with `px:pef-store` (table `DE_DE`,
+    charset `IBM00858`, DOS line endings, `.brf`).
+  - `text-to-ebraille.xpl`: DTBook → ZedAI → HTML, then braille CSS.
+  - `odt-to-dtbook.xpl`: ODT → DTBook.
+  - `odt2braille.xpl`: ODT → braille with the separate odt2braille tool.
+- **Two custom XProc steps in Java:**
+  - `odt2daisy.java` (`pxi:odt2daisy`) wraps the odt2daisy library (ODT → DTBook) and validates
+    the result against the DTBook DTD.
+  - `odt2braille.java` (`pxi:odt2braille`) wraps odt2braille, which needs native liblouis files.
+- **A braille style sheet** (`braille.scss`): page size 30 × 28, duplex, maximum sheets per
+  volume, table of contents depth 2, print and braille page numbers. It imports a
+  `dedicon-default.scss` that isn't in the repository. The code loads it from the classpath, so
+  it presumably comes from one of the Pipeline jars.
+
+### How it's built
+
+- A `Makefile` that runs through a Java-based shell (`java-shell-for-make`), with Maven to
+  download the Pipeline jars (`lib/pom.xml`) and Ant to build odt2daisy.
+- odt2daisy, JODL and odt2braille come from git submodules and are built from source.
+  odt2braille is a SNAPSHOT version.
+- It bundles a trimmed Java 11 runtime (`build-jre.xml`, jlink) for macOS Apple Silicon and
+  Windows x64, and packages a Windows `.exe` and a ZIP.
+- Tests: one xprocspec test of `px:odt2daisy` on sample ODT files.
+
+### What this means for Brailleify
+
+- The Pipeline does the braille formatting itself: `px:dtbook-to-pef` produces the PEF, so
+  Brailleify can stop there and open it.
+- Pipeline 1.15.0 formats with its own Dotify and liblouis. Brailleify already ships Dotify
+  5.x, so version conflicts are likely (WP2).
+- The code is for Java 8–11 and Pipeline 1.15.0 (the latest release is 1.15.5); it needs updating for Java 21 and the current
+  Pipeline API.
+- Not needed: odt2braille, the command-line handling, the overwrite logic, the Java relaunch,
+  `java-shell-for-make`. `CssAnalyzer` only if style sheet variables should appear as options
+  automatically.
+
+### API documentation
+
+- [ScriptRegistry](https://daisy.github.io/pipeline/api/org/daisy/pipeline/script/ScriptRegistry.html)
+  (and ScriptService, Script)
+- [BoundScript.Builder](https://daisy.github.io/pipeline/api/org/daisy/pipeline/script/BoundScript.html)
+- [JobFactory](https://daisy.github.io/pipeline/api/org/daisy/pipeline/job/JobFactory.html)
+  (and JobFactory.Builder, Job, Job.Status, JobMonitor, MessageAccessor, Message, JobResultSet,
+  JobResult)
+- [ProgressMessage](https://daisy.github.io/pipeline/api/org/daisy/common/messaging/ProgressMessage.html)
+
+### How Brailleify converts today
+
+Brailleify converts files with Dotify, through the Streamline task system in
+[DotifyController.java](src/application/ui/preview/DotifyController.java). The Pipeline becomes a
+second conversion engine behind the same open and preview flow.
