@@ -1,0 +1,1 @@
+Brailleify is an application for creating, managing and embossing PEF-files. It is based on Dotify Studio.

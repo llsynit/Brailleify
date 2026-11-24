@@ -1,20 +1,13 @@
-*.html
-*.docx
-*.pef
-
-
-
-# Build files
-dist/
-build/
-
-# Env files
-.env
-
-# OS files
 .DS_Store
-
-# Logs
-*.log
-
-venv/
+.gradle/
+build/
+.idea/
+*.iml
+/bin/
+/build/
+/.gradle/
+/.settings/
+/plugins/
+.classpath
+.project
+out/
