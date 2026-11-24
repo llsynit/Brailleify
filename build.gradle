@@ -1,0 +1,238 @@
+buildscript {
+	repositories {
+		mavenCentral()
+	}
+	dependencies { classpath ('com.vladsch.flexmark:flexmark-all:0.64.8') }
+}
+
+plugins {
+	id 'java'
+	id 'application'
+	id 'maven-publish'
+	id 'org.ajoberstar.grgit' version '5.3.3'
+	id 'org.openjfx.javafxplugin' version '0.1.0'
+}
+
+application {
+	mainClass = "application.ui.Launcher"
+}
+
+java {
+	withSourcesJar()
+	withJavadocJar()
+}
+
+javafx {
+	version = '21.0.13'
+	modules = ['javafx.controls', 'javafx.fxml', 'javafx.web']
+	// JavaFX jars are platform specific, so they are kept out of the published jar and zip.
+	// The Java runtime must include JavaFX (the installer bundles one that does).
+	configurations = ['compileOnly', 'testImplementation']
+}
+
+// Puts JavaFX on the classpath for './gradlew run' during development.
+tasks.named('run') {
+	classpath += configurations.compileClasspath
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = 21
+}
+
+javadoc {
+	options.encoding = 'UTF-8'
+	options.links('https://docs.oracle.com/en/java/javase/21/docs/api/')
+	options.addStringOption('Xdoclint:none', '-quiet')
+}
+
+def repoRevision = grgit.status().clean ? grgit.head().getId()
+			: (System.getenv("REPO_REVISION")!=null ? System.getenv("REPO_REVISION") : repositoryRevision)
+
+group = "io.github.llsynit"
+
+sourceSets {
+	main {
+		java {
+			srcDir 'src'
+		}
+		resources {
+			srcDir 'src'
+		}
+	}
+	test {
+		java {
+			srcDir 'test'
+		}
+		resources {
+			srcDir 'test'
+		}
+	}
+}
+
+jar {
+	doFirst {
+		manifest {
+	    	attributes ('Built-By': System.getProperty("user.name"),
+	    	'Built-On': new Date().format("yyyy-MM-dd"),
+			'Repository-Revision': "$repoRevision",
+			'Implementation-Title': "$releaseName",
+			'Implementation-Version': version,
+			'Implementation-URL': "$repositoryURL",
+			'Main-Class': 'application.ui.Launcher',
+			'Class-Path': configurations.runtimeClasspath.collect { it.getName() }.join(' ')
+			)
+		}
+	}
+	from sourceSets.main.allJava
+}
+
+// src/ is both the Java and the resources folder, so files would otherwise be added twice.
+tasks.withType(Jar).configureEach {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+repositories {
+    mavenCentral()
+    //mavenLocal()
+}
+
+dependencies {
+	compileOnly 'org.osgi:org.osgi.service.component.annotations:1.5.1'
+
+	implementation ('org.daisy.braille:braille-utils.pef-tools:6.0.0') {
+		exclude module: 'Saxon-HE'
+	}
+	implementation 'com.googlecode.ajui:ajui:1.0.0'
+
+	implementation 'org.daisy.dotify:dotify.api:5.0.7'
+	implementation 'org.daisy.streamline:streamline-api:1.6.0'
+	implementation 'org.daisy.dotify:dotify.common:4.4.1'
+	implementation ('org.daisy.streamline:streamline-engine:1.3.0') {
+		exclude module: 'streamline-api'
+	}
+	implementation 'org.fxmisc.richtext:richtextfx:0.11.7'
+
+	testImplementation 'junit:junit:4.13.2'
+
+	runtimeOnly 'org.slf4j:slf4j-jdk14:2.0.20'
+	runtimeOnly ('org.daisy.dotify:dotify.formatter.impl:5.0.8') {
+		exclude module: 'Saxon-HE'
+	}
+	runtimeOnly 'org.daisy.dotify:dotify.hyphenator.impl:5.0.1'
+	runtimeOnly 'org.daisy.dotify:dotify.text.impl:5.0.0'
+	runtimeOnly 'org.daisy.dotify:dotify.translator.impl:5.1.1'
+	runtimeOnly ('org.daisy.dotify:dotify.task.impl:5.0.1') {
+		exclude module: 'Saxon-HE'
+	}
+	runtimeOnly 'org.daisy.braille:braille-utils.impl:7.0.0'
+
+	runtimeOnly ('org.daisy.streamline:format-catalog:1.2.0') {
+		exclude module: 'streamline-api'
+	}
+
+	runtimeOnly ('org.daisy.dotify:docs-to-html:1.0.0') {
+		exclude module: 'streamline-api'
+	}
+
+}
+
+task copyDocResources(type: Copy) {
+	from ('docs') {
+		include('**/*.png')
+		include('**/*.css')
+	}
+	into ('build/docs/man')
+}
+
+task convertDocs(dependsOn: ['copyDocResources']) {
+	def outputDir = file('build/docs/man')
+	def inputDir = file('docs')
+	inputs.dir inputDir
+	outputs.dir outputDir
+	doLast() {
+	    def options = new com.vladsch.flexmark.util.data.MutableDataSet().set(
+		    			com.vladsch.flexmark.parser.Parser.EXTENSIONS,
+		    			Arrays.asList(
+		    				com.vladsch.flexmark.ext.autolink.AutolinkExtension.create(),
+		    				com.vladsch.flexmark.ext.gfm.strikethrough.StrikethroughExtension.create(),
+		    				com.vladsch.flexmark.ext.wikilink.WikiLinkExtension.create()
+		    			)
+	    			).set(
+	    				com.vladsch.flexmark.ext.wikilink.WikiLinkExtension.LINK_FILE_EXTENSION,
+	    				".html"
+	    			)
+
+	    def parser = com.vladsch.flexmark.parser.Parser.builder(options).build()
+	    def renderer = com.vladsch.flexmark.html.HtmlRenderer.builder(options).build()
+		def inputEncoding = 'UTF-8'
+		def outputEncoding = 'UTF-8'
+		def language = 'en'
+		outputDir.mkdirs()
+		fileTree(dir: inputDir, include: '*.md')
+			.filter{it.isFile()}
+			.each {
+				file("${outputDir}/${it.name[0..-4]}.html").write(
+					"<?xml version=\"1.0\" encoding=\""
+					+ outputEncoding+"\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\""
+					+ language+"\">\n<head>\n<meta charset=\""
+					+ outputEncoding+"\"/>\n<link rel=\"stylesheet\" type=\"text/css\" href=\"styles/style.css\">\n</head>\n<body>"
+					+ renderer.render(parser.parse(it.getText(inputEncoding)))
+					+ "</body>\n</html>", outputEncoding
+				)
+			}
+	}
+}
+
+distributions {
+    main {
+        contents {
+            from(convertDocs) {
+                into "docs"
+            }
+            from(file('installer/examples')) {
+            	into 'examples'
+            }
+        }
+    }
+}
+
+// The app is published to the local Maven repository only (./gradlew publishToMavenLocal),
+// where the installer build in brailleify-installer/ picks it up. Users download the
+// installers from GitHub releases (see .github/workflows/installers.yml).
+publishing {
+	publications {
+		maven(MavenPublication) {
+			from components.java
+			artifact distZip
+			artifact distTar
+			pom {
+				name = 'brailleify'
+				packaging = 'jar'
+				description = 'Brailleify, based on Dotify Studio'
+				url = "$repositoryURL"
+				scm {
+					connection = "$repositorySCM"
+					developerConnection = "$repositorySCM"
+					url = "$repositoryURL"
+				}
+				licenses {
+					license {
+						name = 'LGPL'
+						url = 'http://www.gnu.org/licenses/lgpl.html'
+					}
+				}
+				developers {
+					developer {
+						id = 'joel'
+						name = 'Joel Håkansson'
+					}
+				}
+			}
+		}
+	}
+}
+
+wrapper {
+    distributionType = Wrapper.DistributionType.ALL
+}

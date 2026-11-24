@@ -1,50 +1,27 @@
-# Brailleify
+[![Installers](https://github.com/llsynit/Brailleify/actions/workflows/installers.yml/badge.svg)](https://github.com/llsynit/Brailleify/actions/workflows/installers.yml)
+[![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL%20v2%2E1%20%28or%20later%29-blue.svg)](https://www.gnu.org/licenses/lgpl-2.1)
 
-This tool automates the submission and tracking of HTML to Braille (PEF) conversion jobs using a local DAISY Pipeline 2 instance API. 
+# Brailleify #
+Brailleify builds on [Dotify Studio](https://github.com/brailleapps/dotify-studio). It provides an accessible graphical user interface for creating, managing and embossing PEF-files.
 
-It takes a standard HTML document, bundles it over to a DAISY Pipeline instance working on a local Docker container or direct service, and polls the processing sequence. Once the Braille conversion successfully completes, it provides a direct URL to the final output `.pef` file.
+## Using ##
+Download the installer for your computer from the [latest release](https://github.com/llsynit/Brailleify/releases/latest). For more information, see the user guide in the docs folder.
 
-## Requirements
+## Building ##
+Build with `gradlew build` (Windows) or `./gradlew build` (Mac/Linux)
 
-Before running the processor, ensure you have:
-- **Python 3.x** installed.
-- **DAISY Pipeline 2** running locally (by default, it expects the pipeline API to respond at `http://127.0.0.1:8484`).
+## Installers ##
+The installers are built from [brailleify-installer](brailleify-installer/). First run `./gradlew publishToMavenLocal` here, then build the installer from that folder.
 
-If you are missing the Python packages (`requests`, `requests-toolbelt`, `lxml`), don't worry! The bash script automatically handles all dependencies and isolates them in a Python virtual environment.
+## Repository layout ##
+ - The root folder holds the app (a Gradle project).
+ - [brailleify-installer/](brailleify-installer/) builds the macOS, Windows and Linux installers.
+ - [brailleify-python/](brailleify-python/) holds the Python script.
+ - [.github/workflows/installers.yml](.github/workflows/installers.yml) builds and tests the installers on GitHub Actions on every push, and publishes a GitHub release when a `v<version>` tag is pushed.
 
-## How It Works
+## Requirements & Compatibility ##
+ - Requires Java 21 or later with JavaFX 21, for example [Azul Zulu FX](https://www.azul.com/downloads/?package=jdk-fx) or [BellSoft Liberica Full](https://bell-sw.com/pages/downloads/). The installers include one.
+ - Building requires Java 21 or later. `./gradlew run` starts the app with JavaFX added automatically.
 
-1. **Virtual Environment Setup:** The `run.sh` wrapper checks for an existing virtual environment (`venv`). It creates one and installs all packages listed in `requirements.txt` quietly if one does not exist.
-2. **Dynamic Packaging:** The script (`brailleify.py`) creates a dynamic XML job request targeting `html-to-pef` and binds your local HTML file into a zipped multipart payload.
-3. **Execution & Polling:** The system fires an HTTP POST to start the conversion process. It then continuously polls `http://127.0.0.1:8484/ws/jobs/{id}` every 2 seconds.
-4. **Resolution:** Upon success, parsing logic scans the final results and echoes back the URL pointing to your newly created `.pef` braille file.
-
-## Usage
-
-You can run the script via the bash wrapper. Pass the name of your file (without the `.html` extension) as the first argument. Ensure the `.html` file is residing in the same directory.
-
-```bash
-./run.sh handout
-```
-
-If your DAISY Pipeline HTTP API operates on a different port, you can explicitly configure it by passing the port parameter as the second argument:
-
-```bash
-./run.sh handout 8787
-```
-
-### Example Output
-
-```text
-Creating virtual environment in venv...
-...
-Activating virtual environment...
-Installing requirements...
-Running script...
-2026-04-15 10:30:00,000 - INFO - Extracted Job ID: 2721531a-81b9-44cf-8fca-03a459029e08
-2026-04-15 10:30:02,000 - INFO - Job status: RUNNING
-2026-04-15 10:30:04,000 - INFO - Job status: SUCCESS
-2026-04-15 10:30:04,000 - INFO - Result link: http://127.0.0.1:8484/ws/jobs/2721531a-81b9-44cf.../handout.pef
-2026-04-15 10:30:05,000 - INFO - Downloading result to handout.pef...
-2026-04-15 10:30:05,000 - INFO - Download completed.
-``` 
+## More information ##
+See the user guide in [docs](docs/). For background on the original project, see the [Dotify wiki](https://github.com/brailleapps/wiki/wiki).
