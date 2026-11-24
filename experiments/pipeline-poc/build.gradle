@@ -1,0 +1,24 @@
+// Proof of concept for WP2 in WORKPLAN.md: ODT -> DTBook (odt2daisy) -> PEF (DAISY Pipeline).
+// See README.md for how to get the odt2daisy and JODL sources.
+plugins { id 'application' }
+
+repositories { mavenCentral() }
+
+dependencies {
+	// rococoa (macOS text-to-speech) isn't on Maven Central and isn't needed for braille.
+	implementation('org.daisy.pipeline:assembly:1.15.5') { exclude group: 'org.rococoa' }
+	implementation 'commons-cli:commons-cli:1.1'
+}
+
+def sources = ['third-party/odt2daisy/src', 'third-party/JODL/src', 'patches']
+sourceSets.main {
+	java { srcDirs += sources }
+	resources { srcDirs += sources; exclude '**/*.java' }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+}
+
+application { mainClass = 'OdtToPef' }

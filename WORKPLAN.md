@@ -143,35 +143,45 @@ Size: L.
   result, to confirm what the Pipeline route adds.
 - [ ] Accept the Pipeline developers' offer to update the bulktool code to the latest Pipeline
   API.
-- [ ] Ask the Pipeline developers:
-  - [ ] What is the current assembly version, and does it run on Java 21 without OSGi (plain
+- [ ] Ask the Pipeline developers (the first three were answered by the proof of concept, see
+  Notes):
+  - [x] What is the current assembly version, and does it run on Java 21 without OSGi (plain
     `ServiceLoader`)?
-  - [ ] Does it bundle its own Dotify, Saxon and liblouis? If so, which versions?
-  - [ ] Is there a released Maven artifact for odt2daisy, or does the Pipeline now read ODT
+  - [x] Does it bundle its own Dotify, Saxon and liblouis? If so, which versions?
+  - [x] Is there a released Maven artifact for odt2daisy, or does the Pipeline now read ODT
     itself? (The bulktool builds odt2daisy from source, from the odt2daisy and JODL git
     submodules.)
-  - [ ] Where do the Pipeline's temp, log and data folders go, and how are they set?
+  - [ ] Where do the Pipeline's temp, log and data folders go, and how are they set? (Found so
+    far: without `-Dorg.daisy.pipeline.logdir=…` it writes its log to a folder called
+    `org.daisy.pipeline.logdir_IS_UNDEFINED` in the current directory.)
   - [ ] Can a running job be cancelled?
+  - [ ] Which Pipeline modules does `dtbook-to-pef` need, so Brailleify can ship those instead
+    of the whole assembly (see the size note)?
 - [ ] Decide which braille code and language to use by default.
 
 ### Proof of concept outside Brailleify
 
-- [ ] Create a separate small Gradle project with the Pipeline assembly and odt2daisy.
-- [ ] Run the conversion on one sample `.odt` file and save the PEF.
-- [ ] Run it on Java 21 on macOS and on Windows.
-- [ ] Record the download size and startup time.
+- [x] Create a separate small Gradle project with the Pipeline assembly and odt2daisy
+  ([experiments/pipeline-poc](experiments/pipeline-poc/)).
+- [x] Run the conversion on one sample `.odt` file and save the PEF.
+- [x] Run it on Java 21 on macOS.
+- [ ] Run it on Java 21 on Windows.
+- [x] Record the download size and startup time.
 
 **Done when:** a PEF comes out and opens in Brailleify.
 
 ### Inside Brailleify
 
-- [ ] Add the Pipeline assembly and odt2daisy to [build.gradle](build.gradle).
-- [ ] Resolve conflicts with Brailleify's existing Dotify 5.x, Streamline, braille-utils,
-  Saxon (currently excluded) and slf4j dependencies.
-- [ ] Copy the bulktool's ODT step (`odt2daisy.java`) and register it.
-- [ ] Add an "ODT to PEF" script based on the bulktool's `text-to-brf.xpl`, ending after the
-  PEF step (leave out the PEF → BRF step).
-- [ ] Add the braille style sheet based on the bulktool's `braille.scss`.
+- [ ] Decide how to keep the Pipeline's libraries apart from Brailleify's (see Notes): a separate
+  class loader inside Brailleify, or a separate Java process.
+- [ ] Add the Pipeline and odt2daisy to the build, kept apart as decided.
+- [ ] Add the odt2daisy and JODL sources (LGPL-3.0 or later) with the XPath fix from the proof of
+  concept.
+- [ ] Call odt2daisy directly, then the Pipeline's `dtbook-to-pef` script, as in the proof of
+  concept. This replaces the bulktool's custom `odt2daisy` step and `text-to-brf.xpl` script.
+- [ ] Add a braille style sheet if the plain options aren't enough. The bulktool's
+  `braille.scss` imports `dedicon-default.scss`, which isn't in the Pipeline jars, so it can't
+  be used as-is.
 - [ ] Pass the settings to the conversion: dots, duplex, maximum sheets per volume, capital
   letters.
 - [ ] Write a `PipelineConverter` that runs the job in the background, based on the job part of
@@ -183,7 +193,44 @@ conversions still work (`./gradlew build` passes).
 
 Notes:
 
--
+- **Proof of concept works** ([experiments/pipeline-poc](experiments/pipeline-poc/)). Both
+  sample `.odt` files from the bulktool convert to PEF, and Brailleify's PEF validator accepts
+  the result. With `--page-width 30 --page-height 28 --duplex true --braille-code
+  (liblouis-table:"nl-NL-g0.utb")` it produces Dutch 6-dot braille on 30 × 28 pages, duplex.
+- **Simpler than the bulktool:** odt2daisy can be called directly from Java, and the Pipeline's
+  standard `dtbook-to-pef` script does the rest. No custom Pipeline scripts or steps are needed.
+- **Pipeline version:** the latest release is 1.15.5. It runs on Java 21 without OSGi, through
+  `ServiceLoader`. The API is close to the bulktool's; `MessageAccessor.getProgress()` gives a
+  progress value for a progress bar. The JVM doesn't exit by itself after a job, because the
+  Pipeline keeps background threads running.
+- **ODT input:** the Pipeline has no ODT script (its `word-to-…` scripts take `.docx`).
+  odt2daisy and JODL aren't on Maven Central, so their sources have to be included. JODL uses a
+  JDK-internal class (`com.sun.org.apache.xpath.internal.XPathAPI`) that Java 21 blocks; the
+  proof of concept replaces it with the standard XPath API.
+- **Excluded:** `org.rococoa` (macOS text-to-speech), which the assembly needs but which isn't
+  on Maven Central. Braille doesn't use it.
+- **Time:** about 11 seconds per conversion on a cold start: about 3 s for odt2daisy, 3 s to
+  start the Pipeline and 4 s for the conversion.
+- **Size:** the assembly adds 169 jars, about 233 MB, to Brailleify's current 47 MB. Most of it
+  is for things Brailleify doesn't need (EPUB, audio, text-to-speech, Word). Shipping only the
+  modules `dtbook-to-pef` needs should cut this a lot.
+- **Library conflicts:** 6,399 classes are in both Brailleify and the Pipeline. Most are
+  different versions of the same library, which Gradle can resolve by choosing one (POI, Saxon,
+  Jing, commons-compress, JNA, slf4j). The real problem is `dotify.library-1.0.10`, the
+  Pipeline's own copy of Dotify and braille-utils: it contains 946 classes that Brailleify has
+  in other versions (dotify.api 5.0.7, dotify.formatter.impl 5.0.8, braille-utils.impl 7.0.0
+  and others). They can't share one classpath. Options:
+  - **Separate class loader (recommended):** load the Pipeline's jars in their own class loader
+    inside Brailleify. Fast after the first conversion (the Pipeline stays loaded), and both
+    engines keep their own versions.
+  - **Separate Java process:** Brailleify starts a small converter program for each conversion.
+    Simplest and fully isolated, but every conversion pays the ~6 s start-up.
+- **Saxon (from WP1):** the Pipeline uses Saxon-HE 9.8 (MPL-2.0, GPL-compatible). If the
+  Pipeline is kept apart, Brailleify's own Saxon 9.5 (MPL-1.0) stays; replacing it with 9.8 is a
+  separate check.
+- **Default braille code (open):** the proof of concept's sample files are in English, so the
+  PEF says `en-US` even with a Dutch table. Decide whether the braille code follows the
+  document's language or a setting.
 
 ## WP3: Show the result the way Brailleify does now
 

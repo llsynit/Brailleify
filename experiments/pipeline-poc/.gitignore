@@ -1,0 +1,4 @@
+third-party/
+build/
+.gradle/
+org.daisy.pipeline.logdir_IS_UNDEFINED/
