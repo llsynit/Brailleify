@@ -13,7 +13,13 @@ Statped's service that converts books to PEF.
 | `post-processing.xsl` | Written for Brailleify: the clean-up that bok_to_pef's `prepare_for_pef.py` does with BeautifulSoup after each stylesheet (see the comment in the file). |
 | `braille.scss` | Statped's braille style sheet, passed to `html-to-pef`. |
 
-The Statped files are unchanged. Brailleify adds one file of its own:
+Changed in Brailleify:
+
+- `pre-processing.xsl`: no colon after `h5` headings (and `h6` headings in a part). The template
+  that added it is removed and replaced by the comment "Kolon etter h5 (og h6 i part) er fjernet:
+  skal ikke ha kolon etter overskrift". The headings themselves are kept.
+
+The other Statped files are unchanged. Brailleify adds one file of its own:
 
 | File | What it does |
 | :-- | :-- |

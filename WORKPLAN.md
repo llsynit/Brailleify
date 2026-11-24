@@ -407,6 +407,9 @@ Size: S–M each.
     that conversion; it only double-spaces the tables of contents. The conversion log says so. If the Pipeline doesn't support `line-spacing`, the log
     says double spacing wasn't applied; and if the PEF ends up with no double-spaced rows, the log
     has a warning.
+  - `pre-processing.xsl` no longer adds a colon after `h5` headings (and `h6` headings in a
+    part); the template is replaced by a comment saying so. Checked: the headings are kept,
+    without the colon.
   - The title page stays exactly the same with single and double spacing (Statped's
     requirement). `braille.scss` leaves it out of its double-spacing rule, but it inherits double
     spacing from `body`, so the added rule also gives it `line-height: 1`.
