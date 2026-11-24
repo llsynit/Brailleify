@@ -407,8 +407,9 @@ Size: S–M each.
     that conversion; it only double-spaces the tables of contents. The conversion log says so. If the Pipeline doesn't support `line-spacing`, the log
     says double spacing wasn't applied; and if the PEF ends up with no double-spaced rows, the log
     has a warning.
-  - The title page is as in the original: it inherits double spacing from `body`, although
-    `braille.scss` leaves it out of the double-spacing rule.
+  - The title page stays exactly the same with single and double spacing (Statped's
+    requirement). `braille.scss` leaves it out of its double-spacing rule, but it inherits double
+    spacing from `body`, so the added rule also gives it `line-height: 1`.
   - Open question: `braille.scss` also tries to keep the braille-edition notes
     (`.braille-specific-info`, "Merknad til punktskriftutgaven") and the back matter (such as the
     colophon) single-spaced, but they inherit double spacing from `body` too. They come after the

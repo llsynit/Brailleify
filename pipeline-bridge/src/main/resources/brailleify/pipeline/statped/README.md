@@ -17,7 +17,7 @@ The Statped files are unchanged. Brailleify adds one file of its own:
 
 | File | What it does |
 | :-- | :-- |
-| `double-line-spacing.scss` | Only when double line spacing is passed as a parameter (`line-spacing: double`), this rule is added to the end of a temporary working copy of `braille.scss` for that conversion. Statped's requirement is that double spacing starts with the first table of contents, but with `braille.scss` alone the generated tables of contents stay single-spaced: the Pipeline inserts them as children of `html`, not `body`. This file gives them double spacing. The conversion log says when it's used. |
+| `double-line-spacing.scss` | Only when double line spacing is passed as a parameter (`line-spacing: double`), this rule is added to the end of a temporary working copy of `braille.scss` for that conversion. Statped's requirement is that double spacing starts with the first table of contents, but with `braille.scss` alone the generated tables of contents stay single-spaced: the Pipeline inserts them as children of `html`, not `body`. It gives them double spacing, and keeps the title page as with single spacing (the title page would otherwise inherit double spacing from `body`). The conversion log says when it's used. |
 
 The stylesheets run in the order above, each followed by `post-processing.xsl`, as in
 `prepare_for_pef.py`. The `html-to-pef` options are the ones bok_to_pef uses by default (see

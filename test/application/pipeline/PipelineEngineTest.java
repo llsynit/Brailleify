@@ -97,8 +97,11 @@ public class PipelineEngineTest {
 		// (Every PEF has rowgap="0" on its volume element, so only rows are checked.)
 		assertTrue("expected rows with rowgap=\"4\" with double line spacing", doubled.contains("<row rowgap=\"4\">"));
 		assertTrue("expected no rows with a rowgap with single line spacing", !single.contains("<row rowgap="));
-		// Double spacing starts with the first table of contents (for the whole book).
+		// The title page (page 1) is exactly the same as with single line spacing.
 		String[] pages = doubled.split("<page>");
+		assertEquals("expected the title page to be the same as with single spacing",
+				single.split("<page>")[1].split("</page>")[0], pages[1].split("</page>")[0]);
+		// Double spacing starts with the first table of contents (for the whole book).
 		String contents = "\u280a\u281d\u281d\u2813\u2815\u2807\u2819\u2800\u280b\u2815\u2817\u2800\u2813\u2811\u2807\u2811"; // "innhold for hele"
 		String tocPage = java.util.Arrays.stream(pages).filter(p -> p.contains(contents)).findFirst().orElse("");
 		assertTrue("expected the table of contents to be double-spaced", tocPage.contains("<row rowgap=\"4\">"));
@@ -127,7 +130,7 @@ public class PipelineEngineTest {
 		assertTrue(text, text.contains("Not supported (left out): include-production-notes=true, skip-margin-top-of-page=true."));
 		assertTrue(text, text.contains("line-spacing=double"));
 		assertTrue(text, text.contains("Style sheet: braille.scss (Statped)"));
-		assertTrue(text, text.contains("Double line spacing: starts with the first table of contents"));
+		assertTrue(text, text.contains("Double line spacing: starts with the first table of contents, title page unchanged"));
 		assertTrue(text, text.contains("was added to a working copy of braille.scss; the original is unchanged"));
 		assertTrue(text, !text.contains("Warning: double line spacing"));
 		assertTrue(text, text.contains("===== DAISY Pipeline log ====="));

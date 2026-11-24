@@ -350,7 +350,7 @@ public final class PipelineConverter {
 			String text = new String(rule, StandardCharsets.UTF_8).replaceFirst("^@charset \"UTF-8\";\\s*", "");
 			Files.write(stylesheet.toPath(), (System.lineSeparator() + text).getBytes(StandardCharsets.UTF_8),
 					java.nio.file.StandardOpenOption.APPEND);
-			lineSpacingNotes.add("Double line spacing: starts with the first table of contents (for this conversion, "
+			lineSpacingNotes.add("Double line spacing: starts with the first table of contents, title page unchanged (for this conversion, "
 					+ "the rule in " + doubleLineSpacingStylesheet.getName() + " was added to a working copy of "
 					+ stylesheet.getName() + "; the original is unchanged)");
 		} else if (doubleLineSpacing) {
