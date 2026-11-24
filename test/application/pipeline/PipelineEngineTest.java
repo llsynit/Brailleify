@@ -93,6 +93,10 @@ public class PipelineEngineTest {
 		String single = Files.readString(convert(Route.HTML, resource("sample-book.xhtml"), statpedOptions("single"), new ArrayList<>()).toPath());
 		String doubled = Files.readString(convert(Route.HTML, resource("sample-book.xhtml"), statpedOptions("double"), new ArrayList<>()).toPath());
 		assertTrue("expected more pages with double line spacing", countPages(doubled) > countPages(single));
+		// Double spacing is encoded as rowgap="4" (one empty line after the row) on the body text rows.
+		// (Every PEF has rowgap="0" on its volume element, so only rows are checked.)
+		assertTrue("expected rows with rowgap=\"4\" with double line spacing", doubled.contains("<row rowgap=\"4\">"));
+		assertTrue("expected no rows with a rowgap with single line spacing", !single.contains("<row rowgap="));
 	}
 
 	/**
