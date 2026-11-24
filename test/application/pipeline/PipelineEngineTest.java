@@ -97,6 +97,13 @@ public class PipelineEngineTest {
 		// (Every PEF has rowgap="0" on its volume element, so only rows are checked.)
 		assertTrue("expected rows with rowgap=\"4\" with double line spacing", doubled.contains("<row rowgap=\"4\">"));
 		assertTrue("expected no rows with a rowgap with single line spacing", !single.contains("<row rowgap="));
+		// Double spacing starts with the first table of contents: the title page (page 1) is
+		// single-spaced, the table of contents for the whole book is double-spaced.
+		String[] pages = doubled.split("<page>");
+		assertTrue("expected the title page to be single-spaced", !pages[1].contains("<row rowgap="));
+		String contents = "\u280a\u281d\u281d\u2813\u2815\u2807\u2819\u2800\u280b\u2815\u2817\u2800\u2813\u2811\u2807\u2811"; // "innhold for hele"
+		String tocPage = java.util.Arrays.stream(pages).filter(p -> p.contains(contents)).findFirst().orElse("");
+		assertTrue("expected the table of contents to be double-spaced", tocPage.contains("<row rowgap=\"4\">"));
 	}
 
 	/**

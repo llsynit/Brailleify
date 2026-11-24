@@ -397,8 +397,16 @@ Size: S–M each.
     `(maximum-number-of-sheets:50)`. The converter panel shows page width, page height and
     maximum sheets per volume.
   - Line spacing (single or double) is in the converter panel, for HTML and ODT. It's a variable
-    of the Pipeline's default style sheets and of Statped's `braille.scss` (which keeps the title
-    page, the braille-edition notes and the back matter single-spaced).
+    of the Pipeline's default style sheets and of Statped's `braille.scss`. In the PEF, double
+    spacing is `rowgap="4"` on the rows (one empty line after each).
+  - Double spacing starts with the first table of contents (Statped's requirement). Statped's
+    `braille.scss` got this wrong in two ways, fixed in Brailleify's copy: the title page
+    inherited double spacing from `body` (it's now single), and the generated tables of contents,
+    which the Pipeline inserts under `html` rather than `body`, were single (they're now double).
+  - Open question: `braille.scss` also tries to keep the braille-edition notes
+    (`.braille-specific-info`, "Merknad til punktskriftutgaven") and the back matter (such as the
+    colophon) single-spaced, but they inherit double spacing from `body` too. They come after the
+    first table of contents, so they're left double-spaced for now. Confirm with Statped.
   - The converter checks every option: options of the script are passed as script options,
     variables of the style sheets (the script's `css/default.scss` and Statped's `braille.scss`,
     read with the Pipeline's `CssAnalyzer`) as style sheet parameters, and anything else is left
