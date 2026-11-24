@@ -329,14 +329,17 @@ Notes:
   file… (Ctrl/⌘+O), Print on embosser… (Ctrl/⌘+P); Save, Save As; Import braille text file
   (.brf)…, Merge PEF-files…, Export; Close; Preferences; Quit. The shortcuts are the ones
   Brailleify already had.
-- The start screen has no Print button, because there's nothing to print until a file is open;
-  it says so instead. "Convert a document to braille…" is the default button, so Enter starts it.
+- The start screen shows the same three actions as the top of the File menu, each with its
+  keyboard shortcut: Convert a document to braille…, Open a braille file…, Print on embosser…
+  (greyed out until a file is open). It comes back whenever the last file is closed.
+  "Convert a document to braille…" is the default button, so Enter starts it.
 - Open lists braille files, the files Brailleify can edit (text, HTML, XML, OBFL) and documents
   it can convert. Documents that can only be converted (such as `.odt` and `.docx`) are
   converted; text, HTML and XML still open in the editor, as before.
-- Checked by loading the main window offscreen: the start screen shows when no file is open,
-  the menu, toolbar and start screen texts are right, and Print is disabled until a file is
-  open. Not yet checked on screen.
+- Checked with snapshots of the real main window: the start screen shows when no file is open,
+  is hidden while a PEF is open, and comes back after the PEF is closed (with File > Close or
+  the tab's close button). The menu, toolbar and start screen texts are right, and Print is
+  disabled until a file is open.
 
 ## WP5: Packaging and installers
 

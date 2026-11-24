@@ -147,6 +147,8 @@ public class MainController {
 	@FXML private MenuItem embossMenuItem;
 	@FXML private VBox startScreen;
 	@FXML private Button startConvertButton;
+	@FXML private Button startOpenButton;
+	@FXML private Button startPrintButton;
 	@FXML private Button toolbarPrintButton;
 	@FXML private CheckMenuItem showConverterMenuItem;
 	@FXML private CheckMenuItem showSearchMenuItem;
@@ -193,6 +195,10 @@ public class MainController {
 	@FXML void initialize() {
 		// The start screen is shown when no file is open.
 		startScreen.visibleProperty().bind(Bindings.isEmpty(tabPane.getTabs()));
+		// Show the same keyboard shortcuts as the File menu.
+		addShortcut(startConvertButton, "Shortcut+Shift+O");
+		addShortcut(startOpenButton, "Shortcut+O");
+		addShortcut(startPrintButton, "Shortcut+P");
 		startScreen.visibleProperty().addListener((o, ov, nv)->{
 			if (nv) {
 				Platform.runLater(()->startConvertButton.requestFocus());
@@ -330,6 +336,7 @@ public class MainController {
 		openInBrowserMenuItem.disableProperty().bind(rootBindings.add(noTabBinding.or(urlProperty.isNull())));
 		embossMenuItem.disableProperty().bind(rootBindings.add(noTabExceptHelpBinding.or(canEmboss.not())));
 		toolbarPrintButton.disableProperty().bind(embossMenuItem.disableProperty());
+		startPrintButton.disableProperty().bind(embossMenuItem.disableProperty());
 		zoomInMenuItem.disableProperty().bind(
 				Settings.getSettings().zoomLevelProperty().greaterThanOrEqualTo(ZOOM_IN_LIMIT)
 				.or(noTabBinding)
@@ -550,6 +557,10 @@ public class MainController {
 		return true;
 	}
 	
+	private static void addShortcut(Button button, String shortcut) {
+		button.setText(button.getText() + "   (" + KeyCombination.valueOf(shortcut).getDisplayText() + ")");
+	}
+
 	private static boolean hasExtension(File file, List<FormatDetails> formats) {
 		String name = file.getName().toLowerCase();
 		return formats.stream()

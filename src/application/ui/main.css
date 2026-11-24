@@ -41,8 +41,3 @@
 	-fx-padding: 0 0 16px 0;
 }
 
-.start-hint {
-	-fx-max-width: 380px;
-	-fx-font-style: italic;
-	-fx-text-fill: derive(-fx-text-base-color, 30%);
-}

@@ -35,11 +35,13 @@
                         <VBox fx:id="startScreen" styleClass="start-screen" alignment="CENTER" spacing="12.0">
                            <children>
                               <Label styleClass="start-title" text="%start-title" />
+                              <!-- The keyboard shortcut is added to each button's text in MainController. -->
                               <Button fx:id="startConvertButton" styleClass="start-button" mnemonicParsing="false" onAction="#showImportDialog" text="%start-convert" accessibleHelp="%start-convert-description" defaultButton="true" />
-                              <Label styleClass="start-description" text="%start-convert-description" wrapText="true" />
+                              <Label styleClass="start-description" text="%start-convert-description" wrapText="true" prefWidth="380.0" minHeight="-Infinity" />
                               <Button fx:id="startOpenButton" styleClass="start-button" mnemonicParsing="false" onAction="#showOpenDialog" text="%start-open" accessibleHelp="%start-open-description" />
-                              <Label styleClass="start-description" text="%start-open-description" wrapText="true" />
-                              <Label styleClass="start-hint" text="%start-print-hint" wrapText="true" />
+                              <Label styleClass="start-description" text="%start-open-description" wrapText="true" prefWidth="380.0" minHeight="-Infinity" />
+                              <Button fx:id="startPrintButton" styleClass="start-button" mnemonicParsing="false" onAction="#emboss" text="%start-print" accessibleHelp="%start-print-description" />
+                              <Label styleClass="start-description" text="%start-print-description" wrapText="true" prefWidth="380.0" minHeight="-Infinity" />
                            </children>
                         </VBox>
                      </children>
