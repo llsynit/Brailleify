@@ -34,7 +34,10 @@ public class Start {
 	}
 	
 	public void stopServer() {
-		ui.stopServer();
+		// The server may not have started yet if the tab is closed right after opening.
+		if (ui != null) {
+			ui.stopServer();
+		}
 	}
 
 }

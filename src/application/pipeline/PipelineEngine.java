@@ -9,6 +9,7 @@ package application.pipeline;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
@@ -20,10 +21,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Converts documents to PEF with the DAISY Pipeline: ODT files the way luisterpunt-bulktool does,
@@ -65,7 +70,14 @@ public final class PipelineEngine {
 	}
 	private static final Logger logger = Logger.getLogger(PipelineEngine.class.getCanonicalName());
 
-	private static PipelineEngine instance;
+	private static volatile PipelineEngine instance;
+
+	/**
+	 * The progress the converter reports when the document has been prepared and the DAISY
+	 * Pipeline script starts (brailleify.pipeline.Conversion.PREPARED): below it the document is
+	 * being prepared, from it on it's being converted to braille.
+	 */
+	public static final double PREPARED = 0.2;
 
 	private final Object converter;
 	private final Method convert;
@@ -96,6 +108,16 @@ public final class PipelineEngine {
 		} finally {
 			thread.setContextClassLoader(oldContext);
 		}
+	}
+
+	/**
+	 * Returns true if the DAISY Pipeline has been started (by the first conversion). It doesn't
+	 * wait while it's starting.
+	 *
+	 * @return true if the Pipeline is running
+	 */
+	public static boolean isStarted() {
+		return instance != null;
 	}
 
 	/**
@@ -176,6 +198,77 @@ public final class PipelineEngine {
 		} catch (IllegalAccessException e) {
 			throw new IOException("Could not call the DAISY Pipeline converter", e);
 		}
+	}
+
+	/** The versions of the DAISY Pipeline and its scripts that are installed with Brailleify. */
+	public static final class Versions {
+		private final String pipeline;
+		private final String htmlToPef;
+		private final String dtbookToPef;
+
+		Versions(String pipeline, String htmlToPef, String dtbookToPef) {
+			this.pipeline = pipeline;
+			this.htmlToPef = htmlToPef;
+			this.dtbookToPef = dtbookToPef;
+		}
+
+		/** @return the DAISY Pipeline release, such as 1.15.5 */
+		public String getPipeline() {
+			return pipeline;
+		}
+
+		/** @return the version of the html-to-pef script (XHTML books) */
+		public String getHtmlToPef() {
+			return htmlToPef;
+		}
+
+		/** @return the version of the dtbook-to-pef script (ODT documents, through DAISY XML) */
+		public String getDtbookToPef() {
+			return dtbookToPef;
+		}
+	}
+
+	private static final String UNKNOWN = "?";
+
+	/**
+	 * Returns the versions of the installed DAISY Pipeline and of the scripts Brailleify uses,
+	 * without starting the Pipeline. The Pipeline release is read from the converter's
+	 * version.properties, the script versions from the names of their jars
+	 * (html-to-pef-10.0.1.jar).
+	 *
+	 * @return the versions, or nothing if the Pipeline isn't installed
+	 */
+	public static Optional<Versions> installedVersions() {
+		List<URL> jars = findJars();
+		if (jars.isEmpty()) {
+			return Optional.empty();
+		}
+		String pipeline = UNKNOWN;
+		try (URLClassLoader loader = new URLClassLoader(jars.toArray(new URL[0]), null)) {
+			URL url = loader.findResource("brailleify/pipeline/version.properties");
+			if (url != null) {
+				try (InputStream in = url.openStream()) {
+					Properties p = new Properties();
+					p.load(in);
+					pipeline = p.getProperty("pipeline.version", UNKNOWN);
+				}
+			}
+		} catch (IOException e) {
+			logger.log(Level.FINE, "Could not read the DAISY Pipeline version", e);
+		}
+		return Optional.of(new Versions(pipeline, jarVersion(jars, "html-to-pef"), jarVersion(jars, "dtbook-to-pef")));
+	}
+
+	static String jarVersion(List<URL> jars, String artifact) {
+		Pattern pattern = Pattern.compile(Pattern.quote(artifact) + "-(\\d[^/]*?)\\.jar");
+		for (URL jar : jars) {
+			String path = jar.getPath();
+			Matcher m = pattern.matcher(path.substring(path.lastIndexOf('/') + 1));
+			if (m.matches()) {
+				return m.group(1);
+			}
+		}
+		return UNKNOWN;
 	}
 
 	static List<URL> findJars() {

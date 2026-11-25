@@ -1,9 +1,13 @@
 package application.ui.preview;
 
+import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -15,9 +19,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Level;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -51,6 +58,8 @@ import application.ui.template.TemplateView;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
@@ -63,16 +72,13 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Paint;
-import javafx.scene.text.Font;
-import javafx.stage.FileChooser;
-import javafx.stage.FileChooser.ExtensionFilter;
 import javafx.stage.Modality;
 
 /**
@@ -83,6 +89,12 @@ import javafx.stage.Modality;
 public class DotifyController extends BorderPane implements Converter {
 	private static final Logger logger = Logger.getLogger(DotifyController.class.getCanonicalName());
 	private static final String PRODUCT_LOCALE_KEY = "product-locale";
+	// The first line of the DAISY Pipeline converter's report
+	private static final Pattern PRODUCED_BY = Pattern.compile("Produced by (DAISY Pipeline .+)");
+	// The converter's message when it saved a PDF ("PDF (ASCII braille): /path/book.pdf")
+	private static final Pattern PDF_SAVED = Pattern.compile("PDF \\(ASCII braille\\): (.+)");
+	private static final Pattern PEF_VOLUME = Pattern.compile("<volume[\\s>]");
+	private static final Pattern PEF_PAGE = Pattern.compile("<page[\\s>/]");
 	private final Wrapper<Map<String, Object>> overrideParameters = new Wrapper<>();
 	@FXML private ScrollPane options;
 	@FXML private VBox tools;
@@ -90,9 +102,15 @@ public class DotifyController extends BorderPane implements Converter {
 	@FXML private VBox vbox;
 	@FXML private Button applyButton;
 	@FXML private CheckBox monitorCheckbox;
-	@FXML private ProgressIndicator progress;
+	@FXML private ProgressBar progress;
+	@FXML private Label statusLabel;
+	@FXML private Label engineLabel;
+	@FXML private HBox progressRow;
+	@FXML private Label progressPercent;
 	@FXML private HBox logBox;
-	@FXML private Button saveLogButton;
+	@FXML private Button openLogButton;
+	@FXML private Button openPdfButton;
+	@FXML private Button cancelButton;
 	private final File input;
 	private final BaseFolder outFolder;
 	private boolean refreshRequested;
@@ -106,6 +124,21 @@ public class DotifyController extends BorderPane implements Converter {
 	private final Optional<Route> pipelineRoute;
 	// The log of the latest conversion with the DAISY Pipeline, also if it failed.
 	private volatile File conversionLog;
+	// The braille file of the latest successful conversion (a temporary file), and how many
+	// conversions have succeeded, so the result can be saved.
+	private volatile File latestResult;
+	private BooleanSupplier beforeApply = ()->true;
+	// True while the source has been saved since the latest conversion and isn't watched
+	private volatile boolean sourceChangedShown;
+	private final ReadOnlyIntegerWrapper successfulConversions = new ReadOnlyIntegerWrapper(0);
+	// The PDF the latest conversion saved, if any
+	private volatile File latestPdf;
+	// The conversion that is running, so it can be cancelled
+	private volatile Task<DotifyResult> currentTask;
+	// Set when Cancel is clicked before the conversion has started
+	private volatile boolean cancelRequested;
+	// False while a number in the converter panel isn't valid; then the conversion can't start
+	private final BooleanProperty optionsValid = new SimpleBooleanProperty(true);
 
 	/**
 	 * Creates a new options controller.
@@ -131,6 +164,18 @@ public class DotifyController extends BorderPane implements Converter {
 		this.pipelineRoute = PipelineOptions.route(selected);
 		logBox.setVisible(pipelineRoute.isPresent());
 		logBox.setManaged(pipelineRoute.isPresent());
+		// ODT and XHTML files are converted again only when the user clicks Apply, so editing and
+		// saving the source doesn't start a conversion by itself.
+		if (pipelineRoute.isPresent()) {
+			monitorCheckbox.setSelected(false);
+			// Converting a book takes a while, so it isn't offered for these documents.
+			monitorCheckbox.setVisible(false);
+			monitorCheckbox.setManaged(false);
+		}
+		applyButton.disableProperty().bind(optionsValid.not());
+		engineLabel.setVisible(pipelineRoute.isPresent());
+		engineLabel.setManaged(pipelineRoute.isPresent());
+		engineLabel.setText(Messages.CONVERTER_USING.localize("DAISY Pipeline"));
 		refreshRequested = false;
 		closing = false;
 		exeService = Executors.newWorkStealingPool();
@@ -148,9 +193,20 @@ public class DotifyController extends BorderPane implements Converter {
 				toggle.getTooltip().setText(Messages.TOOLTIP_SHOW_CONVERTER.localize());
 			}		
 		});
-		canRequestUpdate = new SimpleBooleanProperty(false);
-		setRunning(0);
-		overrideParameters.setValue(options);
+		// ODT and XHTML documents (DAISY Pipeline) wait for the user: the settings are shown first,
+		// filled in from the template, and the first conversion starts with "Convert to braille".
+		boolean waitForUser = pipelineRoute.isPresent();
+		canRequestUpdate = new SimpleBooleanProperty(waitForUser);
+		if (waitForUser) {
+			setPipelineOptions(pipelineRoute.get(), options != null ? options : Collections.emptyMap());
+			statusLabel.setText(Messages.CONVERTER_STATUS_CHOOSE_SETTINGS.localize());
+			applyButton.setText(Messages.BUTTON_CONVERT_TO_BRAILLE.localize());
+			applyButton.setDefaultButton(true);
+			applyButton.getStyleClass().add("convert-first");
+		} else {
+			setRunning(0);
+			overrideParameters.setValue(options);
+		}
 		Thread th;
 		if (FeatureSwitch.PROCESS_FILE_SET.isOn()) {
 			this.outFolder = BaseFolder.with(PathTools.createTempFolder());
@@ -163,7 +219,9 @@ public class DotifyController extends BorderPane implements Converter {
 		}
 		th.setDaemon(true);
 		th.start();
-		requestRefresh();
+		if (!waitForUser) {
+			requestRefresh();
+		}
 	}
 	
 	/**
@@ -199,24 +257,31 @@ public class DotifyController extends BorderPane implements Converter {
 	}
 	
 	private void displayItems(String title, List<UserOption> options, Map<String, Object> prvOpts) {
+		displayItems(title, options, prvOpts, true);
+	}
+
+	/**
+	 * Shows a group of options.
+	 * @param sorted true to sort them by name (Dotify's options), false to keep the order given
+	 */
+	private void displayItems(String title, List<UserOption> options, Map<String, Object> prvOpts, boolean sorted) {
 		if (options==null || options.isEmpty()) {
 			return;
 		}
 		addGroupTitle(title);
-		List<UserOption> sortedOptions = options.stream()
-				.sorted((o1, o2) -> {
-					return o1.getDisplayName().compareTo(o2.getDisplayName());
-				})
-				.collect(Collectors.toList());
-		for (UserOption o : sortedOptions) {
+		List<UserOption> shown = sorted
+				? options.stream()
+					.sorted((o1, o2) -> o1.getDisplayName().compareTo(o2.getDisplayName()))
+					.collect(Collectors.toList())
+				: options;
+		for (UserOption o : shown) {
 			addItem(o, prvOpts);
 		}
 	}
 	
 	private void addGroupTitle(String name) {
 		Label label = new Label(name);
-		label.setTextFill(Paint.valueOf("#404040"));
-		label.setFont(new Font("System Bold", 12));
+		label.getStyleClass().add("converter-group-title");
 		VBox.setMargin(label, new Insets(0, 0, 10, 5));
 		vbox.getChildren().add(label);
 	}
@@ -283,7 +348,28 @@ public class DotifyController extends BorderPane implements Converter {
 
 	@Override
 	public void apply() {
-		requestRefresh();
+		applyClicked();
+	}
+
+	/**
+	 * Sets a check to run when the user clicks Apply, such as asking to save unsaved edits of the
+	 * source document first. The conversion starts only if the check returns true.
+	 * @param check the check
+	 */
+	void setBeforeApply(BooleanSupplier check) {
+		this.beforeApply = check != null ? check : ()->true;
+	}
+
+	/**
+	 * Converts again when the user clicks Apply, after the check set with {@link #setBeforeApply}.
+	 */
+	@FXML void applyClicked() {
+		if (!optionsValid.get()) {
+			return;
+		}
+		if (beforeApply.getAsBoolean()) {
+			requestRefresh();
+		}
 	}
 	
 	@Override
@@ -301,8 +387,14 @@ public class DotifyController extends BorderPane implements Converter {
 		return monitorCheckbox.selectedProperty();
 	}
 
+	@Override
+	public boolean canWatchSource() {
+		return !pipelineRoute.isPresent();
+	}
+
 	
 	@FXML void requestRefresh() {
+		cancelRequested = false;
 		refreshRequested = true;
 		canRequestUpdate.set(false);
 		setRunning(0);
@@ -353,15 +445,150 @@ public class DotifyController extends BorderPane implements Converter {
 	void setRunning(double p) {
 		boolean running = p<1&&p>=0;
 		Platform.runLater(()->{
-			progress.setProgress(
-				FeatureSwitch.REPORT_PROGRESS.isOn()?p:
-					p<1?ProgressIndicator.INDETERMINATE_PROGRESS:1
-				);
-			progress.setVisible(running);
+			boolean determinate = FeatureSwitch.REPORT_PROGRESS.isOn() && p>0;
+			progress.setProgress(determinate?p:(running?ProgressIndicator.INDETERMINATE_PROGRESS:1));
+			progressRow.setVisible(running);
+			progressRow.setManaged(running);
 			applyButton.setVisible(!running);
+			boolean cancellable = running && pipelineRoute!=null && pipelineRoute.isPresent();
+			cancelButton.setVisible(cancellable);
+			cancelButton.setManaged(cancellable);
+			if (running) {
+				statusLabel.getStyleClass().removeAll("failed", "attention");
+				progressPercent.setText(determinate?Math.round(p*100)+" %":"");
+				boolean pipeline = pipelineRoute!=null && pipelineRoute.isPresent();
+				statusLabel.setText(runningStatus(pipeline, PipelineEngine.isStarted(), p).localize());
+			}
+		});
+	}
+
+	/**
+	 * What the converter is doing while a conversion runs.
+	 * <ul>
+	 * <li>DAISY Pipeline: starting the Pipeline (only the first conversion), then preparing the
+	 * document (Statped's stylesheets or odt2daisy), then converting it to braille (the Pipeline
+	 * script, from {@link PipelineEngine#PREPARED}).</li>
+	 * <li>Dotify: preparing, then converting once there's progress.</li>
+	 * </ul>
+	 * @param pipeline true if the DAISY Pipeline converts the document
+	 * @param pipelineStarted true if the DAISY Pipeline has been started
+	 * @param progress the progress from 0 to 1
+	 * @return the status
+	 */
+	static Messages runningStatus(boolean pipeline, boolean pipelineStarted, double progress) {
+		if (!pipeline) {
+			return progress > 0 ? Messages.CONVERTER_STATUS_CONVERTING : Messages.CONVERTER_STATUS_PREPARING;
+		}
+		if (!pipelineStarted) {
+			return Messages.CONVERTER_STATUS_STARTING_PIPELINE;
+		}
+		return progress < PipelineEngine.PREPARED ? Messages.CONVERTER_STATUS_PREPARING : Messages.CONVERTER_STATUS_CONVERTING;
+	}
+
+	/**
+	 * Shows which DAISY Pipeline and script convert the file, taken from the converter's report
+	 * ("Produced by DAISY Pipeline 1.15.5, script html-to-pef 10.0.1").
+	 * @param message a message from the converter
+	 */
+	private void showEngine(String message) {
+		Matcher m = PRODUCED_BY.matcher(message);
+		if (m.matches()) {
+			String engine = m.group(1);
+			Platform.runLater(()->engineLabel.setText(Messages.CONVERTER_USING.localize(engine)));
+		}
+		Matcher pdf = PDF_SAVED.matcher(message);
+		if (pdf.matches()) {
+			latestPdf = new File(pdf.group(1));
+		}
+	}
+
+	/**
+	 * Says how big the braille result is: the number of volumes and pages in the PEF file.
+	 * @param pef the PEF file
+	 * @return the summary, or nothing if the file can't be read
+	 */
+	static Optional<String> summarize(File pef) {
+		try {
+			String xml = new String(Files.readAllBytes(pef.toPath()), StandardCharsets.UTF_8);
+			long volumes = PEF_VOLUME.matcher(xml).results().count();
+			long pages = PEF_PAGE.matcher(xml).results().count();
+			if (pages == 0) {
+				return Optional.empty();
+			}
+			return Optional.of(Messages.CONVERTER_SUMMARY.localize(Math.max(volumes, 1), pages));
+		} catch (IOException | RuntimeException e) {
+			logger.log(Level.FINE, "Could not summarize " + pef, e);
+			return Optional.empty();
+		}
+	}
+
+	/**
+	 * Says in the converter tools that the source was saved since the latest conversion, so the
+	 * braille is out of date until the user clicks Apply.
+	 */
+	private void showSourceChanged() {
+		Platform.runLater(()->{
+			statusLabel.getStyleClass().remove("failed");
+			if (!statusLabel.getStyleClass().contains("attention")) {
+				statusLabel.getStyleClass().add("attention");
+			}
+			statusLabel.setText(Messages.CONVERTER_STATUS_SOURCE_CHANGED.localize(input.getName()));
+		});
+	}
+
+	/**
+	 * Shows the outcome of the latest conversion in the converter tools.
+	 * @param succeeded true if the conversion succeeded
+	 */
+	private void setFinished(boolean succeeded) {
+		setFinished(succeeded, Optional.empty());
+	}
+
+	/**
+	 * Shows the outcome of the latest conversion in the converter tools.
+	 * @param succeeded true if the conversion succeeded
+	 * @param summary how big the result is, shown after a successful conversion
+	 */
+	private void setFinished(boolean succeeded, Optional<String> summary) {
+		setRunning(1);
+		Platform.runLater(()->{
+			statusLabel.getStyleClass().remove("attention");
+			if (succeeded) {
+				statusLabel.getStyleClass().remove("failed");
+				String done = Messages.CONVERTER_STATUS_DONE.localize(
+						LocalTime.now().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)));
+				statusLabel.setText(summary.map(v -> v + System.lineSeparator() + done).orElse(done));
+			} else {
+				if (!statusLabel.getStyleClass().contains("failed")) {
+					statusLabel.getStyleClass().add("failed");
+				}
+				statusLabel.setText(Messages.CONVERTER_STATUS_FAILED.localize());
+			}
 		});
 	}
 	
+	/**
+	 * Says in the converter tools that the conversion was cancelled.
+	 */
+	private void setCancelled() {
+		setRunning(1);
+		Platform.runLater(()->{
+			statusLabel.getStyleClass().removeAll("attention", "failed");
+			statusLabel.setText(Messages.CONVERTER_STATUS_CANCELLED.localize());
+		});
+	}
+
+	/**
+	 * Stops the running conversion. The braille from the previous conversion, if any, is kept.
+	 */
+	@FXML void cancelConversion() {
+		cancelRequested = true;
+		Task<DotifyResult> task = currentTask;
+		if (task != null) {
+			task.cancel(true);
+		}
+	}
+
 	public void closing() {
 		closing = true;
 		if (canRequestUpdate.get()) {
@@ -434,13 +661,24 @@ public class DotifyController extends BorderPane implements Converter {
 
 		@Override
 		boolean shouldPerformAction() {
-			return !isRunning && ((super.shouldPerformAction() && isWatching()) || refreshRequested());
+			boolean changed = super.shouldPerformAction();
+			if (changed && !isWatching() && !isRunning && !sourceChangedShown) {
+				sourceChangedShown = true;
+				showSourceChanged();
+			}
+			return !isRunning && ((changed && isWatching()) || refreshRequested());
 		}
 
 		@Override
 		void performAction() {
 			try {
 				isRunning = true;
+				sourceChangedShown = false;
+				latestPdf = null;
+				Platform.runLater(()->{
+					openPdfButton.setVisible(false);
+					openPdfButton.setManaged(false);
+				});
 				setRunning(0);
 				Map<String, Object> opts;
 				// Using a local variable as intermediary storage here to avoid synchronization
@@ -466,9 +704,23 @@ public class DotifyController extends BorderPane implements Converter {
 				} else {
 					throw new AssertionError("Error in code");
 				}
+				currentTask = dt;
+				dt.setOnCancelled(ev->{
+					isRunning = false;
+					currentTask = null;
+					setCancelled();
+					canRequestUpdate.set(true);
+					logger.info("The conversion was cancelled.");
+				});
+				if (cancelRequested) {
+					// Cancel was clicked before the conversion started.
+					dt.cancel(true);
+					return;
+				}
 				dt.setOnFailed(ev->{
 					isRunning = false;
-					setRunning(1);
+					currentTask = null;
+					setFinished(false);
 					canRequestUpdate.set(true);
 					logger.log(Level.WARNING, "Update failed.", dt.getException());
 					if (pipelineRoute.isPresent()) {
@@ -481,6 +733,9 @@ public class DotifyController extends BorderPane implements Converter {
 				dt.setOnSucceeded(ev -> {
 					Platform.runLater(() -> {
 						DotifyResult dr = dt.getValue();
+						if (outputFile!=null) {
+							latestResult = outputFile;
+						}
 						if (onSuccess!=null) {
 							if (outputFile!=null) {
 								applyResultWatcher(outputFile);
@@ -495,7 +750,17 @@ public class DotifyController extends BorderPane implements Converter {
 						} else {
 							setOptions(dr.getTaskSystem(), dr.getResults(), opts);
 						}
-						setRunning(1);
+						setFinished(true, dr.getSummary());
+						successfulConversions.set(successfulConversions.get()+1);
+						if (applyButton.getStyleClass().remove("convert-first")) {
+							applyButton.setText(Messages.BUTTON_APPLY.localize());
+							applyButton.setDefaultButton(false);
+						}
+						File pdf = latestPdf;
+						boolean hasPdf = pdf != null && pdf.isFile();
+						openPdfButton.setVisible(hasPdf);
+						openPdfButton.setManaged(hasPdf);
+						currentTask = null;
 						isRunning = false;
 						canRequestUpdate.set(true);
 						if (closing) {
@@ -586,7 +851,8 @@ public class DotifyController extends BorderPane implements Converter {
 		protected DotifyResult call() throws Exception {
 			TaskSystem ts = makeTaskSystem();
 			CompiledTaskSystem tl = setupTaskSystem(ts);
-			return new DotifyResult(tl, makeTaskRunner(ts).runTasks(inputFile, outputFile, tl));
+			DotifyResult result = new DotifyResult(tl, makeTaskRunner(ts).runTasks(inputFile, outputFile, tl));
+			return "pef".equalsIgnoreCase(outputFormat.getExtension()) ? result.withSummary(summarize(outputFile)) : result;
 		}
 
 	}
@@ -609,7 +875,7 @@ public class DotifyController extends BorderPane implements Converter {
 	}
 
 	/**
-	 * Shows why a conversion with the DAISY Pipeline failed, where its log is, and offers to save
+	 * Shows why a conversion with the DAISY Pipeline failed, where its log is, and offers to open
 	 * the log.
 	 */
 	private void showPipelineFailure(Throwable error) {
@@ -617,9 +883,9 @@ public class DotifyController extends BorderPane implements Converter {
 		String message = error.getMessage() != null ? error.getMessage() : error.toString();
 		// The converter adds the log's location at the end; it's shown separately below.
 		message = message.replaceAll("\\s*Log: .*$", "");
-		ButtonType saveLog = new ButtonType(Messages.BUTTON_SAVE_LOG.localize());
+		ButtonType openLog = new ButtonType(Messages.BUTTON_OPEN_CONVERSION_LOG.localize());
 		Alert alert = log != null
-				? new Alert(AlertType.ERROR, "", saveLog, ButtonType.OK)
+				? new Alert(AlertType.ERROR, "", openLog, ButtonType.OK)
 				: new Alert(AlertType.ERROR, "", ButtonType.OK);
 		alert.setHeaderText(Messages.MESSAGE_CONVERSION_FAILED.localize());
 		Label text = new Label(message + (log != null
@@ -634,44 +900,52 @@ public class DotifyController extends BorderPane implements Converter {
 		if (getScene() != null) {
 			alert.initOwner(getScene().getWindow());
 		}
-		if (alert.showAndWait().filter(saveLog::equals).isPresent()) {
-			saveConversionLog();
+		if (alert.showAndWait().filter(openLog::equals).isPresent()) {
+			openConversionLog();
 		}
 	}
 
 	/**
-	 * Lets the user save a copy of the latest conversion log.
+	 * Opens the latest conversion log in the computer's default program for it.
 	 */
-	@FXML void saveConversionLog() {
-		File log = conversionLog;
-		if (log == null || !log.isFile()) {
+	@FXML void openConversionLog() {
+		openFile(conversionLog);
+	}
+
+	/**
+	 * Opens the PDF the latest conversion saved in the computer's default program for PDFs.
+	 */
+	@FXML void openPdf() {
+		openFile(latestPdf);
+	}
+
+	private void openFile(File file) {
+		if (file == null || !file.isFile()) {
 			return;
 		}
-		FileChooser chooser = new FileChooser();
-		chooser.setTitle(Messages.TITLE_SAVE_CONVERSION_LOG.localize());
-		chooser.getExtensionFilters().add(new ExtensionFilter(Messages.EXTENSION_FILTER_LOG_FILES.localize(), "*.log"));
-		File folder = input.getAbsoluteFile().getParentFile();
-		if (folder != null && folder.isDirectory()) {
-			chooser.setInitialDirectory(folder);
-		}
-		chooser.setInitialFileName(input.getName().replaceAll("\\.[^.]*$", "") + ".conversion.log");
-		File target = chooser.showSaveDialog(getScene() != null ? getScene().getWindow() : null);
-		if (target == null) {
-			return;
-		}
-		try {
-			if (!target.getCanonicalFile().equals(log.getCanonicalFile())) {
-				Files.copy(log.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+		// Desktop calls are made off the JavaFX application thread.
+		new Thread(()->{
+			try {
+				if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+					throw new IOException("Opening files isn't supported on this computer");
+				}
+				Desktop.getDesktop().open(file);
+			} catch (IOException | RuntimeException e) {
+				logger.log(Level.WARNING, "Could not open " + file, e);
+				Platform.runLater(()->{
+					Alert alert = new Alert(AlertType.ERROR, Messages.MESSAGE_OPEN_FILE_FAILED.localize(file, e.getMessage()), ButtonType.OK);
+					if (getScene() != null) {
+						alert.initOwner(getScene().getWindow());
+					}
+					alert.showAndWait();
+				});
 			}
-		} catch (IOException e) {
-			logger.log(Level.WARNING, "Could not save the conversion log.", e);
-			new Alert(AlertType.ERROR, e.toString(), ButtonType.OK).showAndWait();
-		}
+		}, "brailleify-open-file").start();
 	}
 
 	private void setConversionLog(File log) {
 		conversionLog = log;
-		Platform.runLater(()->saveLogButton.setDisable(log == null));
+		Platform.runLater(()->openLogButton.setDisable(log == null));
 	}
 
 	/**
@@ -682,8 +956,36 @@ public class DotifyController extends BorderPane implements Converter {
 		Map<String, Object> ui = getParams();
 		clear();
 		values = new HashSet<>();
-		displayItems(PipelineOptions.title(route), PipelineOptions.userOptions(route), prvOpts);
+		displayItems(PipelineOptions.title(route), PipelineOptions.userOptions(route), prvOpts, false);
 		setParams(ui);
+		// Numbers are checked as they're typed, and the conversion can't start while one is wrong.
+		for (Node n : vbox.getChildren()) {
+			if (n instanceof OptionItem) {
+				OptionItem item = (OptionItem)n;
+				if (PipelineOptions.isNumber(item.getKey())) {
+					item.setValidator(v -> PipelineOptions.checkNumber(item.getKey(), v));
+					item.validProperty().addListener((o, ov, nv) -> updateOptionsValid());
+				}
+			}
+		}
+		updateOptionsValid();
+	}
+
+	/**
+	 * The settings shown in the converter panel, in order.
+	 * @return the settings
+	 */
+	List<OptionItem> optionItems() {
+		return vbox.getChildren().stream()
+				.filter(n -> n instanceof OptionItem)
+				.map(n -> (OptionItem)n)
+				.collect(Collectors.toList());
+	}
+
+	private void updateOptionsValid() {
+		optionsValid.set(vbox.getChildren().stream()
+				.filter(n -> n instanceof OptionItem)
+				.allMatch(n -> ((OptionItem)n).validProperty().get()));
 	}
 
 	/**
@@ -708,14 +1010,20 @@ public class DotifyController extends BorderPane implements Converter {
 			if (vbox.getChildren().isEmpty()) {
 				Platform.runLater(()->setPipelineOptions(route, params));
 			}
+			if (!PipelineEngine.isAvailable()) {
+				throw new IOException(Messages.MESSAGE_PIPELINE_MISSING.localize());
+			}
 			Map<String, String> options = PipelineOptions.toPipelineOptions(route, params);
 			logger.info("About to convert " + inputFile.getPath() + " with the DAISY Pipeline, options " + options);
 			// Starts the Pipeline on first use, which takes a few seconds.
 			// The messages include the conversion report (Pipeline version, options used, options
 			// not supported) and the location of the conversion log; they appear in the console.
 			PipelineEngine.getInstance().convert(route, inputFile.getPath().toFile(), outputFile, options,
-					m->logger.info(m), p->setRunning(Math.min(p, 0.99)), log->setConversionLog(log));
-			return new DotifyResult(null, Collections.<RunnerResult>emptyList());
+					m->{logger.info(m); showEngine(m);},
+					// A cancelled conversion may still report progress until it stops; it's ignored.
+					p->{if (!isCancelled()) setRunning(Math.min(p, 0.99));},
+					log->setConversionLog(log));
+			return new DotifyResult(null, Collections.<RunnerResult>emptyList()).withSummary(summarize(outputFile));
 		}
 	}
 
@@ -723,6 +1031,7 @@ public class DotifyController extends BorderPane implements Converter {
 		private final CompiledTaskSystem taskSystem;
 		private final List<RunnerResult> resultsList;
 		private final Optional<FileSet> fileSet;
+		private Optional<String> summary = Optional.empty();
 
 		private DotifyResult(CompiledTaskSystem taskSystem, List<RunnerResult> results) {
 			this.taskSystem = taskSystem;
@@ -747,6 +1056,41 @@ public class DotifyController extends BorderPane implements Converter {
 		private Optional<FileSet> getFileSet() {
 			return fileSet;
 		}
+
+		private DotifyResult withSummary(Optional<String> summary) {
+			this.summary = summary;
+			return this;
+		}
+
+		private Optional<String> getSummary() {
+			return summary;
+		}
+	}
+
+	/**
+	 * Gets the source document.
+	 * @return the file being converted
+	 */
+	public File getInput() {
+		return input;
+	}
+
+	/**
+	 * Gets the braille file of the latest successful conversion. It's a temporary file; save a copy
+	 * to keep it.
+	 * @return the file, or nothing if no conversion has succeeded yet (or the result is a file set)
+	 */
+	public Optional<File> getLatestResult() {
+		return Optional.ofNullable(latestResult);
+	}
+
+	/**
+	 * The number of conversions that have succeeded. It goes up by one each time the braille file
+	 * is written again, on the JavaFX application thread.
+	 * @return the property
+	 */
+	public ReadOnlyIntegerProperty successfulConversionsProperty() {
+		return successfulConversions.getReadOnlyProperty();
 	}
 
 	@Override

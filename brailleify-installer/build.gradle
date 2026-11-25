@@ -177,7 +177,8 @@ setupBuilder {
     mainClass = 'application.ui.Launcher'
     //licenseFile = 'license.txt'
     // icons in different sizes for different usage. you can also use a single *.ico or *.icns file
-	icons = ['build-resources/app-icon.ico']
+	// The .icns has the large sizes macOS needs (up to 1024 px); the .ico's 256 px size is dropped on macOS.
+	icons = ['build-resources/app-icon.ico', 'build-resources/app-icon.icns']
     // files for all platforms
     from ("${appBase}") {
         include '**/*'

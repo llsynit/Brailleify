@@ -38,6 +38,8 @@ final class PipelineOptions {
 	static final String DUPLEX = "duplex";
 	static final String MAXIMUM_SHEETS = "maximum-number-of-sheets";
 	static final String LINE_SPACING = "line-spacing";
+	/** Also writes a PDF of the braille as ASCII braille, next to the source file. */
+	static final String INCLUDE_PDF = "include-pdf";
 
 	static final String DUTCH_6_DOT = "(liblouis-table:\"nl-NL-g0.utb\")";
 	static final String DUTCH_8_DOT = "(liblouis-table:\"nl-comp8.utb\")";
@@ -63,11 +65,13 @@ final class PipelineOptions {
 		ODT_DEFAULTS.put(MAXIMUM_SHEETS, "36");
 
 		ODT_DEFAULTS.put(LINE_SPACING, "single");
+		ODT_DEFAULTS.put(INCLUDE_PDF, "false");
 
 		HTML_DEFAULTS.put(PAGE_WIDTH, "38");
 		HTML_DEFAULTS.put(PAGE_HEIGHT, "29");
 		HTML_DEFAULTS.put(MAXIMUM_SHEETS, "50");
 		HTML_DEFAULTS.put(LINE_SPACING, "single");
+		HTML_DEFAULTS.put(INCLUDE_PDF, "false");
 
 		STATPED_FIXED.put("transform", STATPED_TRANSFORM);
 		STATPED_FIXED.put("toc-depth", "2");
@@ -85,15 +89,16 @@ final class PipelineOptions {
 
 	/**
 	 * Returns how the DAISY Pipeline should convert the file, or nothing if Dotify should: ODT and
-	 * HTML files are converted with the Pipeline when it's installed and the conversion writes a
-	 * single file.
+	 * HTML files are always converted with the Pipeline (when the conversion writes a single file).
+	 * They don't fall back to Dotify if the Pipeline is missing, because Dotify doesn't follow
+	 * Statped's rules; the conversion fails with a message saying the Pipeline is missing.
 	 *
 	 * @param file the file
 	 * @return the kind of Pipeline conversion, if any
 	 */
 	static Optional<Route> route(AnnotatedFile file) {
 		Optional<Route> route = routeFor(file.getPath().getFileName().toString(), file.getMediaType());
-		if (route.isPresent() && !FeatureSwitch.PROCESS_FILE_SET.isOn() && PipelineEngine.isAvailable()) {
+		if (route.isPresent() && !FeatureSwitch.PROCESS_FILE_SET.isOn()) {
 			return route;
 		}
 		return Optional.empty();
@@ -135,7 +140,8 @@ final class PipelineOptions {
 				number(PAGE_WIDTH, Messages.OPTION_PAGE_WIDTH, HTML_DEFAULTS),
 				number(PAGE_HEIGHT, Messages.OPTION_PAGE_HEIGHT, HTML_DEFAULTS),
 				lineSpacing(HTML_DEFAULTS),
-				number(MAXIMUM_SHEETS, Messages.OPTION_MAXIMUM_SHEETS, HTML_DEFAULTS)
+				number(MAXIMUM_SHEETS, Messages.OPTION_MAXIMUM_SHEETS, HTML_DEFAULTS),
+				includePdf(HTML_DEFAULTS)
 			);
 		}
 		return Arrays.asList(
@@ -156,7 +162,8 @@ final class PipelineOptions {
 				.addValue(value("false", Messages.OPTION_NO))
 				.build(),
 			lineSpacing(ODT_DEFAULTS),
-			number(MAXIMUM_SHEETS, Messages.OPTION_MAXIMUM_SHEETS, ODT_DEFAULTS)
+			number(MAXIMUM_SHEETS, Messages.OPTION_MAXIMUM_SHEETS, ODT_DEFAULTS),
+			includePdf(ODT_DEFAULTS)
 		);
 	}
 
@@ -169,6 +176,15 @@ final class PipelineOptions {
 				.build();
 	}
 
+	private static UserOption includePdf(Map<String, String> defaults) {
+		return new UserOption.Builder(INCLUDE_PDF)
+				.displayName(Messages.OPTION_INCLUDE_PDF.localize())
+				.defaultValue(defaults.get(INCLUDE_PDF))
+				.addValue(value("true", Messages.OPTION_YES))
+				.addValue(value("false", Messages.OPTION_NO))
+				.build();
+	}
+
 	private static UserOption number(String key, Messages displayName, Map<String, String> defaults) {
 		return new UserOption.Builder(key)
 				.displayName(displayName.localize())
@@ -178,6 +194,16 @@ final class PipelineOptions {
 
 	private static UserOptionValue value(String name, Messages displayName) {
 		return new UserOptionValue.Builder(name).displayName(displayName.localize()).build();
+	}
+
+	/**
+	 * The default values of the options in the converter panel.
+	 *
+	 * @param route the kind of conversion
+	 * @return the defaults, keyed as in the converter panel
+	 */
+	static Map<String, String> defaults(Route route) {
+		return new LinkedHashMap<>(route == Route.HTML ? HTML_DEFAULTS : ODT_DEFAULTS);
 	}
 
 	/**
@@ -203,9 +229,10 @@ final class PipelineOptions {
 		requirePositiveNumber(values.get(PAGE_HEIGHT), Messages.OPTION_PAGE_HEIGHT);
 		requirePositiveNumber(values.get(MAXIMUM_SHEETS), Messages.OPTION_MAXIMUM_SHEETS);
 		requireOneOf(values.get(LINE_SPACING), Messages.OPTION_LINE_SPACING, "single", "double");
+		requireOneOf(values.get(INCLUDE_PDF), Messages.OPTION_INCLUDE_PDF, "true", "false");
 		Map<String, String> options = new LinkedHashMap<>();
 		if (route == Route.HTML) {
-			// As bok_to_pef passes them, plus line spacing.
+			// As bok_to_pef passes them, plus line spacing and the PDF.
 			options.putAll(STATPED_FIXED);
 		} else {
 			options.put(BRAILLE_CODE, values.get(BRAILLE_CODE));
@@ -215,6 +242,7 @@ final class PipelineOptions {
 		options.put(PAGE_HEIGHT, values.get(PAGE_HEIGHT));
 		options.put(LINE_SPACING, values.get(LINE_SPACING));
 		options.put(MAXIMUM_SHEETS, values.get(MAXIMUM_SHEETS));
+		options.put(INCLUDE_PDF, values.get(INCLUDE_PDF));
 		return options;
 	}
 
@@ -225,14 +253,43 @@ final class PipelineOptions {
 	}
 
 	private static void requirePositiveNumber(String value, Messages name) {
-		boolean valid;
-		try {
-			valid = Integer.parseInt(value) > 0;
-		} catch (NumberFormatException e) {
-			valid = false;
-		}
-		if (!valid) {
+		if (!isPositiveNumber(value)) {
 			throw new IllegalArgumentException(Messages.MESSAGE_WHOLE_NUMBER_REQUIRED.localize(name.localize(), value));
 		}
+	}
+
+	private static boolean isPositiveNumber(String value) {
+		try {
+			return Integer.parseInt(value.trim()) > 0;
+		} catch (NumberFormatException | NullPointerException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Returns true if the option is a number typed into the converter panel.
+	 *
+	 * @param key the option
+	 * @return true for page width, page height and maximum sheets per volume
+	 */
+	static boolean isNumber(String key) {
+		return PAGE_WIDTH.equals(key) || PAGE_HEIGHT.equals(key) || MAXIMUM_SHEETS.equals(key);
+	}
+
+	/**
+	 * Checks a number typed into the converter panel, so a mistake can be shown while typing.
+	 *
+	 * @param key the option
+	 * @param value what was typed; empty means the default
+	 * @return what's wrong, or null if the value is fine
+	 */
+	static String checkNumber(String key, String value) {
+		if (value == null || value.trim().isEmpty() || isPositiveNumber(value)) {
+			return null;
+		}
+		Messages name = PAGE_WIDTH.equals(key) ? Messages.OPTION_PAGE_WIDTH
+				: PAGE_HEIGHT.equals(key) ? Messages.OPTION_PAGE_HEIGHT
+				: Messages.OPTION_MAXIMUM_SHEETS;
+		return Messages.MESSAGE_WHOLE_NUMBER_REQUIRED.localize(name.localize(), value);
 	}
 }

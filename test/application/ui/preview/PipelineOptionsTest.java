@@ -1,7 +1,14 @@
 package application.ui.preview;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +36,7 @@ public class PipelineOptionsTest {
 		assertEquals("true", options.get("duplex"));
 		assertEquals("single", options.get("line-spacing"));
 		assertEquals("36", options.get("maximum-number-of-sheets"));
+		assertEquals("false", options.get("include-pdf"));
 	}
 
 	@Test
@@ -47,7 +55,8 @@ public class PipelineOptionsTest {
 		assertEquals("(skip-margin-top-of-page:true)", options.get("stylesheet-parameters"));
 		assertEquals("single", options.get("line-spacing"));
 		assertEquals("50", options.get("maximum-number-of-sheets"));
-		assertEquals(12, options.size());
+		assertEquals("false", options.get("include-pdf"));
+		assertEquals(13, options.size());
 	}
 
 	@Test
@@ -64,7 +73,7 @@ public class PipelineOptionsTest {
 		assertEquals("28", options.get("page-height"));
 		assertEquals("false", options.get("duplex"));
 		assertEquals("50", options.get("maximum-number-of-sheets"));
-		assertEquals(6, options.size());
+		assertEquals(7, options.size());
 	}
 
 	@Test
@@ -84,6 +93,51 @@ public class PipelineOptionsTest {
 		params.put("line-spacing", "double");
 		assertEquals("double", PipelineOptions.toPipelineOptions(Route.HTML, params).get("line-spacing"));
 		assertEquals("double", PipelineOptions.toPipelineOptions(Route.ODT, params).get("line-spacing"));
+	}
+
+	@Test
+	public void passesIncludePdf() {
+		Map<String, Object> params = new HashMap<>();
+		params.put("include-pdf", "true");
+		assertEquals("true", PipelineOptions.toPipelineOptions(Route.HTML, params).get("include-pdf"));
+		assertEquals("true", PipelineOptions.toPipelineOptions(Route.ODT, params).get("include-pdf"));
+	}
+
+	@Test
+	public void showsIncludePdfInThePanel() {
+		for (Route route : Route.values()) {
+			assertEquals(1, PipelineOptions.userOptions(route).stream()
+					.filter(o -> "include-pdf".equals(o.getKey())).count());
+		}
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void rejectsAnIncludePdfValueThatIsNotYesOrNo() {
+		Map<String, Object> params = new HashMap<>();
+		params.put("include-pdf", "maybe");
+		PipelineOptions.toPipelineOptions(Route.HTML, params);
+	}
+
+	@Test
+	public void checksNumbersAsTheyAreTyped() {
+		assertTrue(PipelineOptions.isNumber("page-width"));
+		assertTrue(PipelineOptions.isNumber("page-height"));
+		assertTrue(PipelineOptions.isNumber("maximum-number-of-sheets"));
+		assertFalse(PipelineOptions.isNumber("line-spacing"));
+		// Empty means the default, so it's fine
+		assertNull(PipelineOptions.checkNumber("page-width", ""));
+		assertNull(PipelineOptions.checkNumber("page-width", " 38 "));
+		String error = PipelineOptions.checkNumber("page-width", "3x");
+		assertNotNull(error);
+		assertTrue(error, error.contains("3x"));
+		assertNotNull(PipelineOptions.checkNumber("maximum-number-of-sheets", "0"));
+		assertNotNull(PipelineOptions.checkNumber("page-height", "-2"));
+	}
+
+	@Test
+	public void keepsTheOrderOfTheOptions() {
+		List<String> keys = PipelineOptions.userOptions(Route.HTML).stream().map(o -> o.getKey()).collect(Collectors.toList());
+		assertEquals(Arrays.asList("page-width", "page-height", "line-spacing", "maximum-number-of-sheets", "include-pdf"), keys);
 	}
 
 	@Test(expected = IllegalArgumentException.class)

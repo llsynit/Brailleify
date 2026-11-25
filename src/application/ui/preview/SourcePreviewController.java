@@ -200,6 +200,23 @@ public class SourcePreviewController extends BorderPane implements Editor {
 				});
 	}
 
+	/**
+	 * Returns true if the source document has edits that aren't saved yet.
+	 * @return true if the source has unsaved edits
+	 */
+	public boolean hasUnsavedSourceChanges() {
+		return sourceContent instanceof Editor && ((Editor)sourceContent).modifiedProperty().get();
+	}
+
+	/**
+	 * Saves the edits of the source document, whichever tab is shown.
+	 */
+	public void saveSource() {
+		if (sourceContent instanceof Editor && ((Editor)sourceContent).canSave().get()) {
+			((Editor)sourceContent).save();
+		}
+	}
+
 	@Override
 	public void save() {
 		Optional<Editor> view = getCurrentEditor();

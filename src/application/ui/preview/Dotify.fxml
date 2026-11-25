@@ -4,13 +4,12 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Label?>
-<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.ProgressBar?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
-<?import javafx.scene.text.Font?>
 
 <fx:root styleClass="dotify" stylesheets="@resource-files/dotify.css" type="BorderPane" xmlns="http://javafx.com/javafx/8.0.111" xmlns:fx="http://javafx.com/fxml/1">
    <center>
@@ -27,30 +26,54 @@
    <bottom>
       <VBox fx:id="tools" BorderPane.alignment="CENTER">
       	<children>
-            <Label text="%label-converter-tools" textFill="#404040">
-               <font>
-                  <Font name="System Bold" size="12.0" />
-               </font>
+            <!-- Which engine and script convert the file; shown for conversions with the DAISY Pipeline. -->
+            <Label fx:id="engineLabel" styleClass="converter-engine" wrapText="true" minHeight="-Infinity" visible="false" managed="false">
                <VBox.margin>
                   <Insets bottom="10.0" />
                </VBox.margin>
             </Label>
+            <!-- What the converter is doing: before, during and after a conversion. -->
+            <VBox styleClass="converter-status-box" spacing="6.0">
+               <children>
+                  <Label fx:id="statusLabel" styleClass="converter-status" wrapText="true" minHeight="-Infinity" maxWidth="Infinity" />
+                  <HBox fx:id="progressRow" alignment="CENTER_LEFT" spacing="8.0" visible="false" managed="false">
+                     <children>
+                        <ProgressBar fx:id="progress" styleClass="modern-progress" maxWidth="Infinity" HBox.hgrow="ALWAYS" accessibleText="%accessible-text-conversion-progress" />
+                        <Label fx:id="progressPercent" styleClass="converter-percent" minWidth="-Infinity" />
+                        <!-- Shown for conversions with the DAISY Pipeline, which can take a minute. -->
+                        <Button fx:id="cancelButton" mnemonicParsing="false" onAction="#cancelConversion" text="%button-cancel-conversion" accessibleHelp="%tooltip-cancel-conversion" minWidth="-Infinity" visible="false" managed="false">
+                           <tooltip>
+                              <Tooltip text="%tooltip-cancel-conversion" />
+                           </tooltip>
+                        </Button>
+                     </children>
+                  </HBox>
+               </children>
+               <VBox.margin>
+                  <Insets bottom="10.0" />
+               </VBox.margin>
+            </VBox>
             <HBox alignment="CENTER_RIGHT" spacing="20.0">
                <children>
-                  <ProgressIndicator id="progress" fx:id="progress" />
       						   <CheckBox fx:id="monitorCheckbox" mnemonicParsing="false" selected="true" text="%checkbox-watch-source">
                      <tooltip>
                         <Tooltip text="%tooltip-watch-source" />
                      </tooltip></CheckBox>
-      				<Button fx:id="applyButton" mnemonicParsing="false" onAction="#requestRefresh" text="%button-apply" />
+      				<Button fx:id="applyButton" mnemonicParsing="false" onAction="#applyClicked" text="%button-apply" />
                </children>
             </HBox>
-            <!-- Shown for conversions with the DAISY Pipeline; enabled once a conversion log exists. -->
-            <HBox fx:id="logBox" alignment="CENTER_RIGHT" visible="false" managed="false">
+            <!-- Shown for conversions with the DAISY Pipeline. The log button is enabled once a
+                 conversion log exists; the PDF button is shown when the latest conversion saved a PDF. -->
+            <HBox fx:id="logBox" alignment="CENTER_RIGHT" spacing="8.0" visible="false" managed="false">
                <children>
-                  <Button fx:id="saveLogButton" mnemonicParsing="false" onAction="#saveConversionLog" text="%button-save-conversion-log" disable="true" accessibleHelp="%tooltip-save-conversion-log">
+                  <Button fx:id="openPdfButton" mnemonicParsing="false" onAction="#openPdf" text="%button-open-pdf" accessibleHelp="%tooltip-open-pdf" visible="false" managed="false">
                      <tooltip>
-                        <Tooltip text="%tooltip-save-conversion-log" />
+                        <Tooltip text="%tooltip-open-pdf" />
+                     </tooltip>
+                  </Button>
+                  <Button fx:id="openLogButton" mnemonicParsing="false" onAction="#openConversionLog" text="%button-open-conversion-log" disable="true" accessibleHelp="%tooltip-open-conversion-log">
+                     <tooltip>
+                        <Tooltip text="%tooltip-open-conversion-log" />
                      </tooltip>
                   </Button>
                </children>

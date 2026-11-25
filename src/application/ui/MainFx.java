@@ -72,6 +72,8 @@ public class MainFx extends Application {
 			}
 		}
 
+		// Follows the computer's dark mode (checked at startup), for this window and all dialogs.
+		Theme.install();
 		primaryStage.setTitle("Brailleify");
 		primaryStage.getIcons().add(new Image(this.getClass().getResourceAsStream("resource-files/icon.png")));
 		Screen screen = Screen.getPrimary();

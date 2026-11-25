@@ -2,16 +2,19 @@ package application.ui.template;
 
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.daisy.streamline.api.config.ConfigurationDetails;
 import org.daisy.streamline.api.config.ConfigurationsCatalogService;
 import org.daisy.streamline.api.config.ConfigurationsProviderException;
 
 import application.common.Singleton;
 import application.l10n.Messages;
+import application.ui.preview.StatpedTemplates;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
@@ -56,9 +59,9 @@ public class TemplateController {
 		}
 		if (!isEmpty()) {
 			getConfigurationsCatalog().getConfigurationDetails().stream()
-					.sorted((o1, o2) -> {
-						return o1.getNiceName().compareTo(o2.getNiceName());
-					})
+					// Statped's templates first, then the others by name
+					.sorted(Comparator.comparing((ConfigurationDetails c) -> !c.getKey().startsWith(StatpedTemplates.KEY_PREFIX))
+							.thenComparing(ConfigurationDetails::getNiceName))
 					.forEach(conf->{
 						boolean removable = getConfigurationsCatalog().isRemovable(conf.getKey());
 						ConfigurationItem item = new ConfigurationItem(conf.getNiceName(), conf.getDescription(), removable);

@@ -1,27 +1,28 @@
 [[Table of Contents|Toc]]
 
 # Brailleify #
- - Contributors: Joel Håkansson
- - Code license: GNU Lesser GPL
+ - Licence: GNU General Public License, version 3 or later (see [[Notice]])
+ - Based on: Dotify Studio by Joel Håkansson
  - Language: Java
- - Platform: Cross platform
+ - Platform: macOS and Windows (installers), Linux (packages)
  - Code URL: https://github.com/llsynit/Brailleify
 
-
 ## Description ##
-Brailleify is a cross platform GUI for creating, managing and embossing
-PEF-files, including upgrading from and downgrading to commonly 
-used "braille" text formats.
+Brailleify converts books and documents to braille (PEF files) and lets you check, save and print the result. It's made for Statped in Norway: XHTML books are prepared for braille the way Statped's bok_to_pef does, and converted with the DAISY Pipeline.
 
-### Main Features ###
-  * Translate and format braille
-  * Emboss a PEF-file
-  * Validate a PEF-file
-  * Search meta data in collection of PEF-files
-  * Convert from text to a PEF-file
-  * Convert from a PEF-file to text
-  * Split a PEF-file into one file per volume
-  * Merge several PEF-files into one
+### Main features ###
+  * Convert an XHTML book (.xhtml, .html) to braille with Statped's settings: a title page, notes on the braille edition, tables of contents, good volume breaks and Norwegian 6-dot braille
+  * Convert a word processor document (.odt) to braille
+  * Single or double line spacing, page size and maximum sheets per volume in the converter panel
+  * Edit the HTML in Brailleify and convert it again when you choose
+  * Save the braille file next to the source document, or anywhere else
+  * A conversion log for every conversion, with the DAISY Pipeline version and the options used
+  * Preview, validate and emboss PEF files
+
+Brailleify also keeps the features of Dotify Studio, such as converting other file types with Dotify, merging and splitting PEF files and exporting them as text. See the [[Dotify Studio user guide (legacy)|LegacyUserGuide]].
+
+### What converts the braille ###
+Brailleify converts XHTML and ODT files with the DAISY Pipeline, which is installed with Brailleify. **Help > About** shows the versions in your copy: the DAISY Pipeline release and the versions of its `html-to-pef` script (XHTML books) and `dtbook-to-pef` script (ODT documents).
 
 ### Supported embossers ###
 Brailleify supports a range of embossers, including popular [Index](http://www.indexbraille.com/) and [Braillo](http://www.braillo.com/) embossers. Note however that several embossers are untested, due to lack of access and/or time.
@@ -29,46 +30,27 @@ Brailleify supports a range of embossers, including popular [Index](http://www.i
 For details, see the complete list of supported embossers by accessing the embosser drop down in `Preferences/Emboss`.
 
 ## Installation ##
-
-### Prerequisites for all Zip-distributions and any ready-to-run distribution version 0.6.1 or older ###
-You must have Oracle Java version 8u40 or later installed on your machine. If you do not, you have to install that first.
-
-### Installing and Running ###
-You can download a ready-to-run binary variant of this library from
-  [latest releases](https://github.com/llsynit/Brailleify/releases). See below for OS specific details.
-  
-If you prefer you can build the application yourself by running the following command in the source directory: `gradlew build` (Windows) or `./gradlew build` (Mac/Linux). The built application can be found under build/distributions/.
-
-#### Windows ####
-Download the Windows installer from the [latest releases](https://github.com/llsynit/Brailleify/releases) and follow the instructions. When the installer has completed, you can start the software via the start menu or by double clicking on a PEF-file.
-
-Note: If you install other software that opens files ending with .pef (such as Adobe Photoshop or Adobe Creative Suite) after Brailleify, 
-you may have to reinstall Brailleify to restore the .pef file association to Brailleify.
+Download the installer for your computer from the [latest releases](https://github.com/llsynit/Brailleify/releases). Java is included in the macOS and Windows installers, so you don't need to install it.
 
 #### macOS ####
-Download the macOS package from the [latest releases](https://github.com/llsynit/Brailleify/releases) and open it. Drag and drop the application to the applications folder. Start the software by launching the application.
+There are two installers: one for Apple Silicon Macs and one for Intel Macs. Open the `.dmg` file and drag Brailleify to the Applications folder. Start Brailleify from the Applications folder.
+
+#### Windows ####
+Open the `.msi` file and follow the instructions. When the installer has completed, you can start Brailleify from the Start menu or by double-clicking a PEF file.
+
+Note: If you install other software that opens files ending with .pef (such as Adobe Photoshop or Adobe Creative Suite) after Brailleify, you may have to reinstall Brailleify to restore the .pef file association to Brailleify.
 
 #### Linux ####
-- On Ubuntu/Debian
-  - Download the deb package from the [latest releases](https://github.com/llsynit/Brailleify/releases).
-  - Run the command: `sudo dpkg -i [path_to_file]`
-- On Centos/Rhel
-  - Download the rpm package from the [latest releases](https://github.com/llsynit/Brailleify/releases).
-   - Run the command: `sudo rpm -i [path_to_file]`
+The Linux packages don't include Java: install Java 21 or later with JavaFX first.
 
-Start the software by launching the application.
+- On Ubuntu/Debian: download the deb package and run `sudo dpkg -i [path_to_file]`
+- On CentOS/RHEL: download the rpm package and run `sudo rpm -i [path_to_file]`
 
 ### Configuration ###
-Before you can emboss a file for the first time, the embosser has to be configured. Go to the `Preferences`
-menu item to configure the embosser. Once the embosser has been fully configured, an option to generate a
-test document will be available. This document can be used to verify that the configuration works as
-intended.
+Before you can emboss a file for the first time, the embosser has to be configured. Go to the `Preferences` menu item to configure the embosser. Once the embosser has been fully configured, an option to generate a test document will be available. This document can be used to verify that the configuration works as intended.
 
-Before converting a file for the first time, the target locale should be configured. Go to the `Preferences`
-menu item to configure the target locale.
+You don't need to configure anything to convert XHTML or ODT files. For details, see the [[User Guide|UserGuide]].
 
-For details, see the [[User guide|UserGuide]].
-
-## Help Resources ##
+## Help resources ##
 See the latest version of this documentation on
   https://github.com/llsynit/Brailleify/tree/main/docs

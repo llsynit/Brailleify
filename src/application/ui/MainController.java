@@ -10,6 +10,7 @@ import java.io.PrintStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -59,7 +60,10 @@ import application.common.FeatureSwitch;
 import application.common.Settings;
 import application.common.Settings.Keys;
 import application.l10n.Messages;
+import application.pipeline.PipelineEngine;
+import application.pipeline.PipelineEngine.Route;
 import application.ui.about.AboutView;
+import application.ui.convert.ConvertChoiceView;
 import application.ui.find.FindController;
 import application.ui.find.FindView;
 import application.ui.imports.ImportBrailleView;
@@ -68,6 +72,7 @@ import application.ui.library.SearchController;
 import application.ui.prefs.PreferencesView;
 import application.ui.preview.EditorWrapperController;
 import application.ui.preview.FileDetailsCatalog;
+import application.ui.preview.StatpedTemplates;
 import application.ui.preview.server.StartupDetails;
 import application.ui.template.TemplateView;
 import application.ui.tools.CharacterToolController;
@@ -88,6 +93,7 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar.ButtonData;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Menu;
@@ -228,13 +234,9 @@ public class MainController {
 		});
 		tabPane.addEventHandler(KeyEvent.KEY_RELEASED, ev -> {
 			if (CTRL_F4.match(ev)) {
-				Tab t = tabPane.getSelectionModel().getSelectedItem();
-				if (t!=null) {
-					// TODO: don't remove the tab directly, ask it to close. 
-					// See https://github.com/brailleapps/dotify-studio/issues/48
-					// Event.fireEvent(t, new Event(Tab.TAB_CLOSE_REQUEST_EVENT));
-					tabPane.getTabs().remove(t);
-				}
+				// Closes the tab the same way as File > Close, asking first if work would be lost
+				// (https://github.com/brailleapps/dotify-studio/issues/48).
+				closeTab();
 				ev.consume();
 			}
 		});
@@ -321,6 +323,10 @@ public class MainController {
 		consoleTab.onClosedProperty().set(makeBottomToolsTabCloseHandler(showConsoleMenuItem));
 		showValdationMenuItem.selectedProperty().addListener(makeBottomToolsChangeListener(validationTab));
 		validationTab.onClosedProperty().set(makeBottomToolsTabCloseHandler(showValdationMenuItem));
+		// The console and the problems are hidden at start. The problems open by themselves when
+		// there are some; both can be shown from the Window menu.
+		showConsoleMenuItem.setSelected(false);
+		showValdationMenuItem.setSelected(false);
 		nextEditorViewMenuItem.disableProperty().bind(rootBindings.add(noTabBinding.or(
 					Bindings.size(tabPane.getTabs()).lessThan(2))
 				));
@@ -472,6 +478,7 @@ public class MainController {
 			validationListener = (o, ov1, nv1) -> {
 				if (nv1.isPresent()) {
 					validationController.setModel(nv1.get(), selectedMessageAction);
+					showProblemsIfAny(nv1.get());
 				} else {
 					validationController.clear();
 				}
@@ -481,6 +488,7 @@ public class MainController {
 				Optional<ValidationReport> r = p.validationReport().getValue();
 				if (r.isPresent()) {
 					validationController.setModel(r.get(), selectedMessageAction);
+					showProblemsIfAny(r.get());
 				} else {
 					validationController.clear();
 				}
@@ -489,6 +497,7 @@ public class MainController {
 				Converter v = p.getConverter().get();
 				showConverterMenuItem.selectedProperty().bindBidirectional(v.showOptionsProperty());
 				watchSourceMenuItem.selectedProperty().bindBidirectional(v.watchSourceProperty());
+				watchSourceMenuItem.setDisable(!v.canWatchSource());
 				BooleanBinding refreshDisableBinding = tabBindings.add(Bindings.not(v.isIdleProperty()));
 				refreshConverterMenuItem.disableProperty().bind(refreshDisableBinding);
 				applyTemplateMenuItem.disableProperty().bind(refreshDisableBinding);
@@ -787,10 +796,75 @@ public class MainController {
     
     @FXML void closeTab() {
     	Tab t = tabPane.getSelectionModel().getSelectedItem();
-		if (t!=null) {
+		// The same checks as the tab's close button, which removing the tab doesn't run.
+		if (t!=null && confirmClose(t)) {
 			tabPane.getTabs().remove(t);
+			if (t.getOnClosed()!=null) {
+				t.getOnClosed().handle(new Event(Tab.CLOSED_EVENT));
+			}
 		}
     }
+
+	/**
+	 * Asks before a tab is closed if that would lose work: unsaved edits, or braille that hasn't
+	 * been saved.
+	 * @param tab the tab
+	 * @return true if the tab can be closed
+	 */
+	private boolean confirmClose(Tab tab) {
+		if (!(tab.getContent() instanceof Editor)) {
+			return true;
+		}
+		Editor editor = (Editor)tab.getContent();
+		String name = tab.getText().replaceFirst("^\\*", "");
+		if (editor.isModified()) {
+			Alert alert = new Alert(AlertType.CONFIRMATION, Messages.MESSAGE_CONFIRM_CLOSE_UNSAVED_CHANGES.localize(name), ButtonType.YES, ButtonType.CANCEL);
+			if (alert.showAndWait().map(v->!v.equals(ButtonType.YES)).orElse(true)) {
+				return false;
+			}
+		}
+		return confirmUnsavedBraille(tab);
+	}
+
+	/**
+	 * If the tab holds braille that hasn't been saved, asks whether to save it first.
+	 * @param tab the tab
+	 * @return true if the braille was saved or may be lost
+	 */
+	private boolean confirmUnsavedBraille(Tab tab) {
+		if (!(tab.getContent() instanceof EditorWrapperController)) {
+			return true;
+		}
+		EditorWrapperController editor = (EditorWrapperController)tab.getContent();
+		if (!editor.hasUnsavedBraille()) {
+			return true;
+		}
+		tabPane.getSelectionModel().select(tab);
+		ButtonType save = new ButtonType(Messages.BUTTON_SAVE_BRAILLE_FILE.localize(), ButtonData.YES);
+		ButtonType discard = new ButtonType(Messages.BUTTON_CLOSE_WITHOUT_SAVING.localize(), ButtonData.NO);
+		Alert alert = new Alert(AlertType.CONFIRMATION,
+				Messages.MESSAGE_UNSAVED_BRAILLE.localize(tab.getText().replaceFirst("^\\*", "")),
+				save, discard, ButtonType.CANCEL);
+		alert.setHeaderText(Messages.MESSAGE_UNSAVED_BRAILLE_HEADER.localize());
+		if (root.getScene() != null) {
+			alert.initOwner(root.getScene().getWindow());
+		}
+		Optional<ButtonType> answer = alert.showAndWait();
+		if (answer.filter(save::equals).isPresent()) {
+			return editor.saveBraille();
+		}
+		return answer.filter(discard::equals).isPresent();
+	}
+
+	/**
+	 * Opens the problems when a validation report has some.
+	 * @param report the report
+	 */
+	private void showProblemsIfAny(ValidationReport report) {
+		if (!report.isValid() || !report.getMessages().isEmpty()) {
+			showValdationMenuItem.setSelected(true);
+		}
+	}
     
     @FXML void save() {
     	Tab t = tabPane.getSelectionModel().getSelectedItem();
@@ -1025,7 +1099,57 @@ public class MainController {
 				.collect(Collectors.toList()));
 	}
 
+    /**
+     * Converts a document to braille. First asks what kind of document it is: a word processor
+     * document (.odt) or an XHTML book, each converted with Statped's settings, or another type.
+     */
     @FXML void showImportDialog() {
+    	ConvertChoiceView choiceView = new ConvertChoiceView();
+    	choiceView.initOwner(root.getScene().getWindow());
+    	choiceView.initModality(Modality.APPLICATION_MODAL);
+    	choiceView.showAndWait();
+    	Optional<ConvertChoiceView.Choice> choice = choiceView.getChoice();
+    	if (!choice.isPresent()) {
+    		return;
+    	}
+    	switch (choice.get()) {
+    		case ODT:
+    			convertWithStatpedSettings(Route.ODT, Messages.TITLE_IMPORT_SOURCE_DOCUMENT_DIALOG.localize(),
+    					new ExtensionFilter(Messages.EXTENSION_FILTER_ODT.localize(), "*.odt"));
+    			break;
+    		case XHTML:
+    			convertWithStatpedSettings(Route.HTML, Messages.TITLE_IMPORT_SOURCE_DOCUMENT_DIALOG.localize(),
+    					new ExtensionFilter(Messages.EXTENSION_FILTER_XHTML.localize(), "*.xhtml", "*.html", "*.htm"));
+    			break;
+    		default:
+    			showImportAnyDialog();
+    	}
+    }
+
+    /**
+     * Lets the user pick a file of one kind and converts it with Statped's settings for that kind,
+     * without asking for a template.
+     */
+    private void convertWithStatpedSettings(Route route, String title, ExtensionFilter filter) {
+    	if (!PipelineEngine.isAvailable()) {
+    		Alert alert = new Alert(AlertType.ERROR, Messages.MESSAGE_PIPELINE_MISSING.localize(), ButtonType.OK);
+    		alert.setHeaderText(Messages.MESSAGE_CONVERSION_FAILED.localize());
+    		alert.initOwner(root.getScene().getWindow());
+    		alert.showAndWait();
+    		return;
+    	}
+    	FileChooser fileChooser = new FileChooser();
+    	fileChooser.setTitle(title);
+    	fileChooser.getExtensionFilters().add(filter);
+    	Settings.getSettings().getLastOpenPath().ifPresent(v->fileChooser.setInitialDirectory(v));
+    	File selected = fileChooser.showOpenDialog(root.getScene().getWindow());
+    	if (selected!=null) {
+    		Settings.getSettings().setLastOpenPath(selected.getParentFile());
+    		addSourceTab(selected, StatpedTemplates.settingsFor(route));
+    	}
+    }
+
+    private void showImportAnyDialog() {
     	Window stage = root.getScene().getWindow();
     	FileChooser fileChooser = new FileChooser();
     	fileChooser.setTitle(Messages.TITLE_IMPORT_SOURCE_DOCUMENT_DIALOG.localize());
@@ -1093,6 +1217,12 @@ public class MainController {
 			confirmsShutdown = true;
 		}
 		if (confirmsShutdown) {
+			// Braille that hasn't been saved: ask for each document.
+			for (Tab t : new ArrayList<>(tabPane.getTabs())) {
+				if (!confirmUnsavedBraille(t)) {
+					return false;
+				}
+			}
 			tabPane.getTabs().stream()
 			.map(t->t.getContent())
 			.filter(n->(n instanceof Editor))
@@ -1182,12 +1312,8 @@ public class MainController {
 		});
 		tab.setContent(prv);
 		tab.setOnCloseRequest(ev->{
-			if (((Editor)tab.getContent()).isModified()) {
-				Alert alert = new Alert(AlertType.CONFIRMATION, Messages.MESSAGE_CONFIRM_CLOSE_UNSAVED_CHANGES.localize(source.getName()), ButtonType.YES, ButtonType.CANCEL);
-				Optional<ButtonType> res = alert.showAndWait();
-				if (res.map(v->(Boolean)!v.equals(ButtonType.YES)).orElse(true)) {
-					ev.consume();
-				}
+			if (!confirmClose(tab)) {
+				ev.consume();
 			}
 		});
 		prv.modifiedProperty().addListener((o, ov, nv)->{

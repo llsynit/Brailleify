@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 
 import application.common.BuildInfo;
 import application.l10n.Messages;
+import application.pipeline.PipelineEngine;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
@@ -29,6 +30,7 @@ public class AboutController {
 	@FXML private Text description;
 	@FXML private Text version;
 	@FXML private Label environment;
+	@FXML private Label pipeline;
 	@FXML private Hyperlink pefLink;
 	@FXML private Hyperlink contributeLink;
 	@FXML private Button ok;
@@ -39,6 +41,9 @@ public class AboutController {
 	 */
 	@FXML void initialize() {
 		version.setText(Messages.APPLICATION_VERSION.localize(BuildInfo.VERSION, BuildInfo.BUILD));
+		pipeline.setText(PipelineEngine.installedVersions()
+				.map(v->Messages.APPLICATION_PIPELINE.localize(v.getPipeline(), v.getHtmlToPef(), v.getDtbookToPef()))
+				.orElse(Messages.APPLICATION_PIPELINE_MISSING.localize()));
 		environment.setText(Messages.APPLICATION_ENVIRONMENT.localize(
 				System.getProperty("java.version")));
 		pefLink.setText(PEF_URL);

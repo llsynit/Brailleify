@@ -46,6 +46,15 @@ public interface Converter {
 	 * @param value the watch source property value
 	 */
 	public void setWatchSource(boolean value);
+
+	/**
+	 * Returns true if this converter offers watching the source document (converting again
+	 * automatically when it's saved). Some conversions take too long for that.
+	 * @return true if watching the source is offered
+	 */
+	public default boolean canWatchSource() {
+		return true;
+	}
 	
 // Show options property
 	/**

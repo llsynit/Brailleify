@@ -4,9 +4,211 @@
 }
 
 .option-changed {
-	-fx-background-color: ccf0ff; /*#8df; */
+	-fx-background-color: #ccf0ff;
 }
 
 .options {
 	-fx-padding: 5px;
+}
+/* Status and progress in the converter tools */
+.converter-status-box {
+	-fx-background-color: #f4f6f9;
+	-fx-background-radius: 8px;
+	-fx-border-color: #e1e5eb;
+	-fx-border-radius: 8px;
+	-fx-padding: 10px 12px;
+}
+
+.converter-status {
+	-fx-text-fill: #303540;
+	-fx-font-size: 12px;
+}
+
+.converter-status.failed {
+	-fx-text-fill: #b42318;
+}
+
+.converter-percent {
+	-fx-text-fill: #4a5160;
+	-fx-font-size: 11px;
+	-fx-font-weight: bold;
+}
+
+.modern-progress {
+	-fx-pref-height: 10px;
+	-fx-min-height: 10px;
+	-fx-indeterminate-bar-length: 80;
+	-fx-indeterminate-bar-escape: true;
+	-fx-indeterminate-bar-flip: false;
+	-fx-indeterminate-bar-animation-time: 1.4;
+}
+
+.modern-progress > .track {
+	-fx-background-color: #dde2ea;
+	-fx-background-insets: 0;
+	-fx-background-radius: 5px;
+}
+
+.modern-progress > .bar {
+	-fx-background-color: linear-gradient(to right, #2f6fed, #6a5af9);
+	-fx-background-insets: 0;
+	-fx-background-radius: 5px;
+	-fx-padding: 5px;
+}
+
+.converter-engine {
+	-fx-text-fill: #1f4fbf;
+	-fx-font-size: 11px;
+	-fx-background-color: #e8effd;
+	-fx-background-radius: 10px;
+	-fx-padding: 3px 10px;
+}
+
+/* The braille file of a converted document, above the preview */
+.converted-file-bar {
+	-fx-alignment: center-left;
+	-fx-padding: 8px 12px;
+	-fx-background-color: #fff7e6;
+	-fx-border-color: #f0d9a8;
+	-fx-border-width: 0 0 1px 0;
+}
+
+.converted-file-bar.saved {
+	-fx-background-color: #ecf8ef;
+	-fx-border-color: #b9e2c3;
+}
+
+.converted-file-name {
+	-fx-font-weight: bold;
+	-fx-font-size: 13px;
+	-fx-text-fill: #1f2430;
+}
+
+.converted-file-status {
+	-fx-text-fill: #4a5160;
+	-fx-font-size: 12px;
+}
+
+.converted-file-save {
+	-fx-font-weight: bold;
+}
+
+.converter-status.attention {
+	-fx-text-fill: #8a5300;
+	-fx-font-weight: bold;
+}
+
+/* "Convert to braille" before the first conversion of an ODT or XHTML document */
+.button.convert-first {
+	-fx-font-weight: bold;
+	-fx-font-size: 13px;
+	-fx-padding: 6px 14px;
+}
+
+/* Options in the converter panel */
+.converter-group-title {
+	-fx-text-fill: #404040;
+	-fx-font-weight: bold;
+	-fx-font-size: 12px;
+}
+
+.option-name {
+	-fx-fill: -fx-text-base-color;
+}
+
+.option-description {
+	-fx-fill: #5a6070;
+	-fx-font-style: italic;
+	-fx-font-size: 12px;
+}
+
+.option-edit-above {
+	-fx-text-fill: #808080;
+}
+
+/* A number that isn't valid: the field is marked and the message replaces the description */
+.option-invalid .text-field {
+	-fx-border-color: #b42318;
+	-fx-border-radius: 3px;
+}
+
+.option-invalid .option-description {
+	-fx-fill: #b42318;
+	-fx-font-style: normal;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dark mode (Theme.java puts the class "dark" on the window's root)           */
+/* -------------------------------------------------------------------------- */
+
+.dark .dotify {
+	-fx-border-color: #4a4b50;
+}
+
+.dark .option-changed {
+	-fx-background-color: #24425a;
+}
+
+.dark .converter-group-title {
+	-fx-text-fill: #d8dbe2;
+}
+
+.dark .option-description {
+	-fx-fill: #a7adb9;
+}
+
+.dark .option-invalid .text-field {
+	-fx-border-color: #ff7a6b;
+}
+
+.dark .option-invalid .option-description {
+	-fx-fill: #ff7a6b;
+}
+
+.dark .converter-status-box {
+	-fx-background-color: #323338;
+	-fx-border-color: #45464c;
+}
+
+.dark .converter-status {
+	-fx-text-fill: #e3e5ea;
+}
+
+.dark .converter-status.failed {
+	-fx-text-fill: #ff7a6b;
+}
+
+.dark .converter-status.attention {
+	-fx-text-fill: #f2b84b;
+}
+
+.dark .converter-percent {
+	-fx-text-fill: #b9bec9;
+}
+
+.dark .modern-progress > .track {
+	-fx-background-color: #45464c;
+}
+
+.dark .converter-engine {
+	-fx-text-fill: #a9c4ff;
+	-fx-background-color: #263450;
+}
+
+.dark .converted-file-bar {
+	-fx-background-color: #3a3222;
+	-fx-border-color: #5a4a2a;
+}
+
+.dark .converted-file-bar.saved {
+	-fx-background-color: #23362a;
+	-fx-border-color: #34553f;
+}
+
+.dark .converted-file-name {
+	-fx-text-fill: #eceef2;
+}
+
+.dark .converted-file-status {
+	-fx-text-fill: #b9bec9;
 }

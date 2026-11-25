@@ -1,0 +1,45 @@
+/* The dark look, used when the computer's dark mode is on (see Theme.java). JavaFX's own
+ * controls take their colours from these few values; the app's own colours are in main.css and
+ * dotify.css, under ".dark".
+ */
+.root {
+	-fx-base: #3a3b3f;
+	-fx-background: #2a2b2e;
+	-fx-control-inner-background: #232427;
+	-fx-control-inner-background-alt: #2a2b2e;
+	-fx-accent: #4c8dff;
+	-fx-focus-color: #4c8dff;
+	-fx-faint-focus-color: #4c8dff33;
+	-fx-default-button: #2f5fb3;
+	-fx-selection-bar-non-focused: #4a4b50;
+}
+
+.menu-bar {
+	-fx-background-color: #2f3033;
+}
+
+.tool-bar {
+	-fx-background-color: #2f3033;
+}
+
+.tab-pane > .tab-header-area > .tab-header-background {
+	-fx-background-color: #2a2b2e;
+}
+
+.split-pane {
+	-fx-background-color: #2a2b2e;
+}
+
+.text-field:focused, .text-area:focused {
+	-fx-highlight-fill: #4c8dff;
+}
+
+/* The braille preview shows paper, so it stays light, including the form fields on its page
+ * (the volume list and the page number), which would otherwise take the dark colours. */
+.web-view {
+	-fx-base: #ececec;
+	-fx-background: #f4f4f4;
+	-fx-control-inner-background: #ffffff;
+	-fx-control-inner-background-alt: #f9f9f9;
+	-fx-text-base-color: #000000;
+}

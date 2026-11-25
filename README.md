@@ -16,8 +16,7 @@ The installers are built from [brailleify-installer](brailleify-installer/). Fir
 ## Repository layout ##
  - The root folder holds the app (a Gradle project).
  - [brailleify-installer/](brailleify-installer/) builds the macOS, Windows and Linux installers.
- - [pipeline-bridge/](pipeline-bridge/) converts ODT files to braille with the DAISY Pipeline. It's shipped in `lib/pipeline/` and loaded separately from the rest of the app.
- - [brailleify-python/](brailleify-python/) holds the Python script.
+ - [pipeline-bridge/](pipeline-bridge/) converts ODT and HTML files to braille with the DAISY Pipeline. ODT goes through odt2daisy and the Pipeline's dtbook-to-pef script. HTML goes through Statped's stylesheets and the html-to-pef script. It's shipped in `lib/pipeline/` and loaded separately from the rest of the app. Its [README](pipeline-bridge/README.md) lists the Pipeline's other conversions and how to make the installers smaller.
  - [.github/workflows/installers.yml](.github/workflows/installers.yml) builds and tests the installers on GitHub Actions on every push, and publishes a GitHub release when a `v<version>` tag is pushed.
 
 ## Requirements & Compatibility ##

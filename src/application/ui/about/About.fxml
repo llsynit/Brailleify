@@ -44,6 +44,8 @@
                                     <Text fx:id="version" strokeType="OUTSIDE" strokeWidth="0.0" text="%application-version" />
                                  </children>
                               </TextFlow>
+                              <!-- The DAISY Pipeline and the scripts used to convert XHTML and ODT files -->
+                              <Label fx:id="pipeline" wrapText="true" />
                               <Label fx:id="environment" text="%application-environment" wrapText="true" />
                               <TextFlow>
                                  <children>

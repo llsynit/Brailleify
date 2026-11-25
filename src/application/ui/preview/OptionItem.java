@@ -1,11 +1,15 @@
 package application.ui.preview;
 
 import java.util.Optional;
+import java.util.function.Function;
 
 import org.daisy.streamline.api.option.UserOption;
 import org.daisy.streamline.api.option.UserOptionValue;
 
 import application.l10n.Messages;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Pos;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
@@ -14,8 +18,6 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.paint.Paint;
-import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
@@ -26,12 +28,15 @@ import javafx.scene.text.TextAlignment;
  */
 public class OptionItem extends BorderPane {
 	private static final String OPTIONS_CLASS = "option-changed";
+	private static final String INVALID_CLASS = "option-invalid";
 	private final boolean disabled;
 	private final String originalValue;
 	private String key;
 	private ChoiceBox<TaskOptionValueAdapter> choiceValue;
 	private TextField stringValue;
 	private Text description;
+	private String originalDescription;
+	private final BooleanProperty valid = new SimpleBooleanProperty(true);
 
 	/**
 	 * Creates a new option item with the supplied parameters.
@@ -44,13 +49,15 @@ public class OptionItem extends BorderPane {
 		HBox keyValue = new HBox();
 		keyValue.setSpacing(5);
 		this.key = option.getKey();
-		keyValue.getChildren().add(new Text(option.getDisplayName()));
+		Text name = new Text(option.getDisplayName());
+		name.getStyleClass().add("option-name");
+		keyValue.getChildren().add(name);
 		Region r = new Region();
 		HBox.setHgrow(r, Priority.ALWAYS);
 		keyValue.getChildren().add(r);
 		if (disabled) {
 			Label above = new Label(Messages.LABEL_EDIT_ABOVE.localize());
-			above.setTextFill(Paint.valueOf("#808080"));
+			above.getStyleClass().add("option-edit-above");
 			keyValue.getChildren().add(above);
 		} else if (option.hasValues()) {
 			choiceValue = new ChoiceBox<>();
@@ -77,9 +84,10 @@ public class OptionItem extends BorderPane {
 			keyValue.getChildren().add(stringValue);
 		}
 		setCenter(keyValue);
-		description = new Text(option.getDescription());
+		originalDescription = option.getDescription();
+		description = new Text(originalDescription);
+		description.getStyleClass().add("option-description");
 		description.setWrappingWidth(200);
-		description.setFont(new Font("System Italic", 12));
 		description.setTextAlignment(TextAlignment.RIGHT);
 		setBottom(description);
 		setAlignment(description, Pos.CENTER_RIGHT);
@@ -92,6 +100,37 @@ public class OptionItem extends BorderPane {
 			originalValue = "";
 		}
 		getStyleClass().add("options");
+	}
+
+	/**
+	 * Checks the typed value whenever it changes. While it's wrong, the field is marked, the
+	 * message is shown below it, and {@link #validProperty()} is false.
+	 * @param errorFor returns what's wrong with a value, or null if it's fine
+	 */
+	void setValidator(Function<String, String> errorFor) {
+		if (stringValue == null) {
+			return;
+		}
+		Runnable check = () -> {
+			String error = errorFor.apply(stringValue.getText());
+			valid.set(error == null);
+			getStyleClass().remove(INVALID_CLASS);
+			if (error != null) {
+				getStyleClass().add(INVALID_CLASS);
+			}
+			description.setText(error != null ? error : originalDescription);
+			stringValue.setAccessibleHelp(error);
+		};
+		stringValue.textProperty().addListener((v, ov, nv) -> check.run());
+		check.run();
+	}
+
+	/**
+	 * Whether the typed value is fine, as checked by {@link #setValidator}.
+	 * @return the property; true if there's no check
+	 */
+	ReadOnlyBooleanProperty validProperty() {
+		return valid;
 	}
 
 	/**

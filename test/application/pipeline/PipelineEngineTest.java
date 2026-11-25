@@ -7,8 +7,10 @@ import static org.junit.Assert.fail;
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -163,6 +165,41 @@ public class PipelineEngineTest {
 
 	private static int countPages(String pef) {
 		return pef.split("<page>", -1).length - 1;
+	}
+
+	@Test
+	public void savesAPdfNextToTheSourceWhenAskedFor() throws Exception {
+		Map<String, String> odtOptions = new LinkedHashMap<>();
+		odtOptions.put("include-pdf", "true");
+		assertPdfNextToSource(Route.ODT, resource("000100_headings.odt"), odtOptions);
+		Map<String, String> htmlOptions = statpedOptions("single");
+		htmlOptions.put("include-pdf", "true");
+		assertPdfNextToSource(Route.HTML, resource("sample-book.xhtml"), htmlOptions);
+	}
+
+	private static void assertPdfNextToSource(Route route, File source, Map<String, String> options) throws Exception {
+		File pdf = new File(source.getParentFile(), source.getName().replaceAll("\\.[^.]*$", "") + ".pdf");
+		Files.deleteIfExists(pdf.toPath());
+		try {
+			List<String> messages = new ArrayList<>();
+			assertValidPef(convert(route, source, options, messages));
+			assertTrue("expected " + pdf, pdf.isFile());
+			byte[] start = Arrays.copyOf(Files.readAllBytes(pdf.toPath()), 5);
+			assertEquals("%PDF-", new String(start, StandardCharsets.US_ASCII));
+			assertTrue("expected the PDF in the messages: " + messages,
+					messages.contains("PDF (ASCII braille): " + pdf));
+		} finally {
+			Files.deleteIfExists(pdf.toPath());
+		}
+	}
+
+	@Test
+	public void writesNoPdfByDefault() throws Exception {
+		File source = resource("000100_headings.odt");
+		File pdf = new File(source.getParentFile(), "000100_headings.pdf");
+		Files.deleteIfExists(pdf.toPath());
+		convert("000100_headings.odt", new LinkedHashMap<>());
+		assertTrue("expected no PDF", !pdf.exists());
 	}
 
 	@Test
