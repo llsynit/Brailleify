@@ -2,7 +2,7 @@
 
 # What's new in Brailleify #
 
-# Next version #
+# 1.0 #
 
 ## Converting to braille ##
 - **Also save a PDF (ASCII braille)** in the converter panel, for XHTML books and ODT documents: saves a PDF of the braille, shown as ASCII braille, next to the source document
