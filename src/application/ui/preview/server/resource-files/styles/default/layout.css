@@ -133,7 +133,11 @@ span.length input {
 	border-bottom-width: 0px;
 }
 
+/* The connection light (green: the page can reach the preview server, red: it can't) is left
+ * over from Dotify Studio, which ran in a web browser. Inside Brailleify it means nothing, so it's
+ * hidden; the page's script still uses it. */
 #connected, #notConnected {
+	display: none !important;
 	position: absolute;
 	right: 10px;
 	padding:0;

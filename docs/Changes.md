@@ -6,6 +6,7 @@
 
 ## Converting to braille ##
 - **Also save a PDF (ASCII braille)** in the converter panel, for XHTML books and ODT documents: saves a PDF of the braille, shown as ASCII braille, next to the source document
+- With double line spacing, level 1 headings and the line of dots under them stay single-spaced, as with single line spacing
 
 ## Converter panel ##
 - The settings are shown in a fixed order (page size first) instead of alphabetically, and the title says what kind of document it is, for example "Braille settings: XHTML book (Statped)"
@@ -20,7 +21,25 @@
 ## Other changes ##
 - Brailleify asks whether to save the braille before closing a converted document or quitting, if the braille isn't saved. `File/Close` and Ctrl+F4 now also ask before closing a document with unsaved changes, as the tab's close button already did
 - The **Console** and **Problems** panels are hidden at the start; **Problems** opens by itself when a file has problems
+- Problems can be copied: select one or more and press Ctrl+C (Cmd+C on a Mac), or right-click and choose **Copy** or **Copy all**
+- All text can be copied: right-click any text (a setting, a status, a list item, the text of a message) and choose **Copy**. `Edit` > **Copy** (Ctrl+C, Cmd+C on a Mac) copies what has focus
 - Follows the computer's dark mode on macOS and Windows (checked when Brailleify starts). The braille preview stays light
+- New look: a blue bar at the top with the logo and name, the menus and the tool bar, flat controls with rounded corners, blue main buttons, and flat tabs. Dark mode uses deep navy colours
+- On macOS, the title bar is the same blue as the bar below it, as in Docker Desktop
+- On Windows, the title bar is dark in dark mode, and blue like the header on Windows 11
+- The green light in the corner of the braille preview, left over from Dotify Studio, is gone
+- Braille settings are stacked: the name, then a field across the panel, then the description, so all fields line up. A changed setting is highlighted again
+- Text that was hard to read in dark mode (About, Emboss, Find, Import) is fixed
+- Converts Word documents (.docx) to braille, with the DAISY Pipeline's `word-to-dtbook` script, then `dtbook-to-pef`, with the same settings as ODT documents
+- **Edit document** in the converter panel opens a Word or ODT document in your word processor
+- The **DAISY XML** tab shows the DAISY XML a Word or ODT document is turned into, for editing; **Convert again** converts the edited version
+- Word and ODT documents: Norwegian 6-dot braille is added to the braille codes and is the default (it was Dutch 6-dot)
+- **Convert a document to braille** groups the choices by how documents are converted: **Statped (DAISY Pipeline)** for Word, ODT and XHTML, and **Dotify (classic)** for text, DAISY XML, EPUB and OBFL files, which lists only Dotify's formats and templates
+- Templates are only for Dotify (classic) documents: **Save template...** and **Apply template...** are greyed out for Word, ODT and XHTML documents, the template dialog lists only Dotify's templates (MTM's and your own), and opening or dropping a Word, ODT or XHTML file applies Statped's settings without the template dialog
+- ODT files saved by Microsoft Word convert: they lack parts odt2daisy needs (`text:sequence-decls`, sometimes `settings.xml`), which are now added to a copy for the conversion. A Word document with an .odt name gets a clear message instead of "entry"
+- Word and ODT documents get a braille layout based on Statped's: headings with margins (a line of ⠉ under level 1 headings), indented paragraphs, lists with ⠤⠤ or numbers on the same line as the item, nested lists indented, the title and author centred, and braille page numbers
+- ODT files with lists saved by Microsoft Word no longer make Brailleify hang in "Preparing" and run out of memory (a loop in odt2daisy, which Word's lists triggered)
+- New icon: braille cell "b" in white on blue
 - Fixed: options that differ from the template were meant to be highlighted, but weren't, because of a mistake in the style sheet
 
 # 0.9 #

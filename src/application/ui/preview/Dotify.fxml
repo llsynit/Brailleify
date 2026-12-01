@@ -66,6 +66,11 @@
                  conversion log exists; the PDF button is shown when the latest conversion saved a PDF. -->
             <HBox fx:id="logBox" alignment="CENTER_RIGHT" spacing="8.0" visible="false" managed="false">
                <children>
+                  <Button fx:id="editDocumentButton" mnemonicParsing="false" onAction="#editDocument" text="%button-edit-document" accessibleHelp="%tooltip-edit-document" visible="false" managed="false">
+                     <tooltip>
+                        <Tooltip text="%tooltip-edit-document" />
+                     </tooltip>
+                  </Button>
                   <Button fx:id="openPdfButton" mnemonicParsing="false" onAction="#openPdf" text="%button-open-pdf" accessibleHelp="%tooltip-open-pdf" visible="false" managed="false">
                      <tooltip>
                         <Tooltip text="%tooltip-open-pdf" />

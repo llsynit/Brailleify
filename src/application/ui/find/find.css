@@ -1,12 +1,13 @@
 
 StackPane.optionsGroup > StackPane {
 	-fx-padding: 12 10 10 10;
-	-fx-border-color: #ccc;
+	-fx-border-color: -bf-border-strong;
+	-fx-border-radius: 6px;
 }
 
 StackPane.optionsGroup > Label {
 	-fx-padding: 0 5 0 5;
-	-fx-background-color: #f4f4f4;
+	-fx-background-color: -bf-surface;
 }
 
 StackPane.optionsGroup > Label:disabled {

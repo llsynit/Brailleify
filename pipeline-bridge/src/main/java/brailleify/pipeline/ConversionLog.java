@@ -62,12 +62,16 @@ final class ConversionLog {
 		};
 	}
 
+	/** Adds a job's log. A conversion can run several jobs (Word: word-to-dtbook, then dtbook-to-pef). */
 	void pipelineLog(Job job) {
+		String text;
 		try {
-			pipelineLog = new String(Files.readAllBytes(new File(job.getLogFile()).toPath()), StandardCharsets.UTF_8);
+			text = new String(Files.readAllBytes(new File(job.getLogFile()).toPath()), StandardCharsets.UTF_8);
 		} catch (Exception e) {
-			pipelineLog = "(The Pipeline's log could not be read: " + e.getMessage() + ")";
+			text = "(The Pipeline's log could not be read: " + e.getMessage() + ")";
 		}
+		String heading = "--- Job: " + job.getScript().getId() + " ---" + System.lineSeparator();
+		pipelineLog = (pipelineLog == null ? "" : pipelineLog + System.lineSeparator()) + heading + text;
 	}
 
 	void succeeded(File pef) {

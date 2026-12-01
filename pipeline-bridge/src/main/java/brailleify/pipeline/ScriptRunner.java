@@ -186,11 +186,45 @@ final class ScriptRunner {
 		if (!prepared.stylesheetParameters.isEmpty()) {
 			script.withOption(STYLESHEET_PARAMETERS, toQuery(prepared.stylesheetParameters));
 		}
+		Job job = runJob(script, log, jobOut, progress);
+		try {
+			Collection<JobResult> results = job.getResults().getResults("pef");
+			if (results.isEmpty()) {
+				throw new IOException("The conversion to braille produced no PEF file");
+			}
+			try (InputStream in = results.iterator().next().read()) {
+				Files.copy(in, pef.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+			if ("true".equals(prepared.scriptOptions.get(INCLUDE_PDF))) {
+				savePdf(job, log, out);
+			}
+			if (prepared.doubleLineSpacing()) {
+				// In PEF, double spacing is rowgap="4" on the rows (one empty row after each).
+				String written = new String(Files.readAllBytes(pef.toPath()), StandardCharsets.UTF_8);
+				if (!written.contains("<row rowgap=\"4\"")) {
+					out.accept("Warning: double line spacing was asked for, but the PEF file has no double-spaced rows."
+							+ " DAISY Pipeline " + pipelineVersion + " may not support it for this document.");
+				}
+			}
+			progress.accept(1);
+		} finally {
+			job.close();
+		}
+	}
+
+	/**
+	 * Runs a job until it ends and adds the Pipeline's log to the conversion log. Throws if the job
+	 * didn't succeed, or if the thread is interrupted (the user cancelled). The caller reads the
+	 * results and closes the job.
+	 */
+	private Job runJob(BoundScript.Builder script, ConversionLog log, Consumer<String> jobOut, DoubleConsumer progress)
+			throws IOException {
 		com.google.common.base.Optional<Job> created = jobFactory.newJob(script.build()).build();
 		if (!created.isPresent()) {
 			throw new IOException("The DAISY Pipeline could not create a conversion job");
 		}
 		Job job = created.get();
+		boolean ok = false;
 		try {
 			Thread runner = new Thread(job, "brailleify-pipeline-job");
 			runner.setDaemon(true);
@@ -217,27 +251,45 @@ final class ScriptRunner {
 				for (Message m : accessor.getErrors()) {
 					errors.append("\n").append(m.getText());
 				}
-				throw new IOException("The conversion to braille failed (" + job.getStatus() + ")." + errors);
+				throw new IOException("The conversion failed (" + job.getStatus() + ")." + errors);
 			}
-			Collection<JobResult> results = job.getResults().getResults("pef");
-			if (results.isEmpty()) {
-				throw new IOException("The conversion to braille produced no PEF file");
+			ok = true;
+			return job;
+		} finally {
+			if (!ok) {
+				job.close();
 			}
-			try (InputStream in = results.iterator().next().read()) {
-				Files.copy(in, pef.toPath(), StandardCopyOption.REPLACE_EXISTING);
-			}
-			if ("true".equals(prepared.scriptOptions.get(INCLUDE_PDF))) {
-				savePdf(job, log, out);
-			}
-			if (prepared.doubleLineSpacing()) {
-				// In PEF, double spacing is rowgap="4" on the rows (one empty row after each).
-				String written = new String(Files.readAllBytes(pef.toPath()), StandardCharsets.UTF_8);
-				if (!written.contains("<row rowgap=\"4\"")) {
-					out.accept("Warning: double line spacing was asked for, but the PEF file has no double-spaced rows."
-							+ " DAISY Pipeline " + pipelineVersion + " may not support it for this document.");
+		}
+	}
+
+	/**
+	 * Runs a script that takes a file and writes files (for example word-to-dtbook, which writes
+	 * DAISY XML and its images), with the script's default options, and copies the results on one
+	 * of its outputs into a folder, keeping their paths.
+	 *
+	 * @param scriptId the script
+	 * @param source the file, passed as the script's {@code source}
+	 * @param output the script's output with the results, for example {@code result}
+	 * @param folder where to copy the results
+	 * @return the copied files
+	 */
+	List<File> runToFolder(String scriptId, File source, String output, File folder, ConversionLog log,
+			Consumer<String> jobMessages, DoubleConsumer progress) throws IOException {
+		BoundScript.Builder script = new BoundScript.Builder(scriptRegistry.getScript(scriptId).load())
+				.withInput("source", source);
+		Job job = runJob(script, log, jobMessages != null ? jobMessages : m -> {}, progress);
+		try {
+			List<File> files = new ArrayList<>();
+			for (JobResult r : job.getResults().getResults(output)) {
+				File f = new File(folder, r.strip().getPath().getPath());
+				f.getParentFile().mkdirs();
+				try (InputStream in = r.read()) {
+					Files.copy(in, f.toPath(), StandardCopyOption.REPLACE_EXISTING);
 				}
+				files.add(f);
 			}
 			progress.accept(1);
+			return files;
 		} finally {
 			job.close();
 		}
@@ -334,7 +386,11 @@ final class ScriptRunner {
 		lines.add("Produced by DAISY Pipeline " + pipelineVersion + ", script " + prepared.scriptId + " "
 				+ prepared.script.getVersion());
 		if (prepared.stylesheet != null) {
-			lines.add("Style sheet: " + prepared.stylesheet.getName() + " (Statped)");
+			// Statped's braille.scss for XHTML books (HtmlToPef), or the simple version of it for
+			// Word and ODT documents (ViaDaisyXml).
+			String origin = ViaDaisyXml.STYLE_SHEET.equals(prepared.stylesheet.getName())
+					? "a simple version of Statped's, for Word and ODT documents" : "Statped";
+			lines.add("Style sheet: " + prepared.stylesheet.getName() + " (" + origin + ")");
 		}
 		lines.add("Script options: " + describe(prepared.scriptOptions));
 		lines.add("Style sheet parameters: " + describe(prepared.stylesheetParameters));

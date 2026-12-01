@@ -33,11 +33,14 @@ import javafx.beans.value.ObservableObjectValue;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.geometry.Insets;
+import javafx.scene.control.Label;
 import javafx.scene.control.SingleSelectionModel;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.StackPane;
 import javafx.stage.FileChooser.ExtensionFilter;
 import javafx.stage.Window;
 
@@ -60,6 +63,9 @@ public class SourcePreviewController extends BorderPane implements Editor {
 	private final BooleanProperty modifiedProperty;
 	private final StringProperty urlProperty;
 	private Node sourceContent;
+	// The file shown in the source tab, and the tab's title when it's given (openWithLaterSource)
+	private File sourceFile;
+	private String sourceLabel;
 	private Node previewContent;
 	private ObjectProperty<FileDetails> fileDetails;
 	private ObjectProperty<Optional<ValidationReport>> validationReport;
@@ -102,8 +108,58 @@ public class SourcePreviewController extends BorderPane implements Editor {
 		setupOpen(prv, selected);
 	}
 
-	private void setupOpen(Editor prv, AnnotatedFile selected) {
+	/**
+	 * Opens a converted document whose source tab shows a file that doesn't exist yet, such as the
+	 * DAISY XML that a Word or ODT document is turned into during the conversion. Until
+	 * {@link #showSource(File)} is called, the tab shows a message.
+	 * @param prv the preview editor
+	 * @param label the source tab's title
+	 * @param placeholder the message shown in the source tab until there's a file
+	 */
+	public void openWithLaterSource(Editor prv, String label, String placeholder) {
 		bindings.clear();
+		unbindAll();
+		previewContent = (Node)prv;
+		preview.setContent(previewContent);
+		source.setText(label);
+		Label message = new Label(placeholder);
+		message.setWrapText(true);
+		message.setMaxWidth(560);
+		message.getStyleClass().add("source-placeholder");
+		StackPane pane = new StackPane(message);
+		pane.setPadding(new Insets(24));
+		source.setContent(pane);
+		sourceContent = pane;
+		sourceLabel = label;
+		canEmbossProperty.bind(bindings.add(tabs.getSelectionModel().selectedIndexProperty().isEqualTo(PREVIEW_INDEX).and(prv.canEmboss())));
+		fileDetails.bind(prv.fileDetails());
+		validationReport.bind(prv.validationReport());
+		searchCapabilities.bind(prv.searchCapabilities());
+		canSaveProperty.bind(bindings.add(tabs.getSelectionModel().selectedIndexProperty().isEqualTo(PREVIEW_INDEX).and(prv.canSave())));
+		canSaveAsProperty.bind(bindings.add(tabs.getSelectionModel().selectedIndexProperty().isEqualTo(PREVIEW_INDEX).and(prv.canSaveAs())));
+		urlProperty.bind(bindings.add(
+				new When(tabs.getSelectionModel().selectedIndexProperty().isEqualTo(PREVIEW_INDEX))
+					.then(prv.urlProperty())
+					.otherwise(new SimpleStringProperty())));
+	}
+
+	/**
+	 * Shows a file in the source tab, for editing (after {@link #openWithLaterSource}). If the tab
+	 * already shows this file, it's read again.
+	 * @param file the file, an XML file
+	 */
+	public void showSource(File file) {
+		if (sourceContent instanceof EditorController && file.equals(sourceFile)) {
+			((Editor)sourceContent).reload();
+			return;
+		}
+		if (sourceContent instanceof Editor) {
+			((Editor)sourceContent).closing();
+		}
+		setupOpen((Editor)previewContent, file, true, sourceLabel != null ? sourceLabel : Messages.LABEL_SOURCE.localize(file.getName()));
+	}
+
+	private void unbindAll() {
 		canEmbossProperty.unbind();
 		canSaveProperty.unbind();
 		canSaveAsProperty.unbind();
@@ -112,13 +168,24 @@ public class SourcePreviewController extends BorderPane implements Editor {
 		fileDetails.unbind();
 		validationReport.unbind();
 		searchCapabilities.unbind();
+	}
+
+	private void setupOpen(Editor prv, AnnotatedFile selected) {
+		setupOpen(prv, selected.getPath().toFile(), FormatChecker.isXML(selected),
+				Messages.LABEL_SOURCE.localize(selected.getPath().toFile().getName()));
+	}
+
+	private void setupOpen(Editor prv, File file, boolean xml, String label) {
+		bindings.clear();
+		unbindAll();
 		previewContent = (Node)prv;
 		preview.setContent(previewContent);
-		source.setText(Messages.LABEL_SOURCE.localize(selected.getPath().toFile().getName()));
+		source.setText(label);
 		EditorController editor = new EditorController();
-		editor.load(selected.getPath().toFile(), FormatChecker.isXML(selected));
+		editor.load(file, xml);
 		source.setContent(editor);
 		sourceContent = editor;
+		sourceFile = file;
 		canEmbossProperty.bind(bindings.add(
 				tabs.getSelectionModel().selectedIndexProperty().isEqualTo(PREVIEW_INDEX).and(prv.canEmboss())
 			.or(
@@ -181,7 +248,9 @@ public class SourcePreviewController extends BorderPane implements Editor {
 
 	@Override
 	public void closing() {
-		((Editor)sourceContent).closing();
+		if (sourceContent instanceof Editor) {
+			((Editor)sourceContent).closing();
+		}
 		((Editor)previewContent).closing();
 	}
 
@@ -193,7 +262,8 @@ public class SourcePreviewController extends BorderPane implements Editor {
 						case PREVIEW_INDEX:
 							return Optional.of((Editor)previewContent);
 						case SOURCE_INDEX:
-							return Optional.of((Editor)sourceContent);
+							// Empty while the source tab only shows a message
+							return sourceContent instanceof Editor ? Optional.of((Editor)sourceContent) : Optional.empty();
 						default:
 							return Optional.empty();
 					}			

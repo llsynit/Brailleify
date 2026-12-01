@@ -32,13 +32,13 @@ import javax.xml.transform.stream.StreamSource;
 /**
  * HTML (XHTML) to PEF, the way Statped's bok_to_pef does it: four "prepare for braille"
  * stylesheets, each followed by a clean-up, then the Pipeline's html-to-pef script with Statped's
- * braille style sheet. Statped's files are in the {@code statped/} resource folder.
+ * braille style sheet. Statped's files are in the {@code statped/html-to-pef/} resource folder.
  */
 final class HtmlToPef implements Conversion {
 
 	static final String SCRIPT = "html-to-pef";
 
-	private static final String STATPED = "statped/";
+	private static final String STATPED = "statped/html-to-pef/";
 	private static final String STYLE_SHEET = "braille.scss";
 	private static final List<String> STEPS = Arrays.asList(
 			"prepare-for-braille.xsl", "pre-processing.xsl", "add-table-classes.xsl", "insert-boilerplate.xsl");
@@ -91,7 +91,7 @@ final class HtmlToPef implements Conversion {
 				.replaceFirst("^@charset \"UTF-8\";\\s*", "");
 		Files.write(stylesheet.toPath(), (System.lineSeparator() + text).getBytes(StandardCharsets.UTF_8),
 				StandardOpenOption.APPEND);
-		script.lineSpacingNote = "Double line spacing: starts with the first table of contents, title page unchanged "
+		script.lineSpacingNote = "Double line spacing: starts with the first table of contents, title page and level 1 headings unchanged "
 				+ "(for this conversion, the rule in " + rule.getName() + " was added to a working copy of "
 				+ stylesheet.getName() + "; the original is unchanged)";
 	}

@@ -1,8 +1,10 @@
 package application.ui.template;
 
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.logging.Level;
@@ -48,6 +50,10 @@ public class TemplateController {
 		return getConfigurationsCatalog().getConfigurationDetails().isEmpty();
 	}
 
+	// Statped's templates, which showDotifyTemplatesOnly() hides
+	private final List<Node> statpedItems = new ArrayList<>();
+	private boolean dotifyOnly = false;
+
 	@FXML void initialize() {
 		{
 			ConfigurationItem item = new ConfigurationItem(Messages.LABEL_EMPTY.localize(), "", false);
@@ -65,6 +71,9 @@ public class TemplateController {
 					.forEach(conf->{
 						boolean removable = getConfigurationsCatalog().isRemovable(conf.getKey());
 						ConfigurationItem item = new ConfigurationItem(conf.getNiceName(), conf.getDescription(), removable);
+						if (StatpedTemplates.isStatpedTemplate(conf.getKey())) {
+							statpedItems.add(item);
+						}
 						item.setApplyAction(ev -> {
 							String key = conf.getKey();
 							try {
@@ -105,7 +114,20 @@ public class TemplateController {
 	}
 
 	boolean hasTemplates() {
+		if (dotifyOnly) {
+			return getConfigurationsCatalog().getConfigurationDetails().stream()
+					.anyMatch(c -> !StatpedTemplates.isStatpedTemplate(c.getKey()));
+		}
 		return !isEmpty();
+	}
+
+	/**
+	 * Shows only Dotify's templates: Statped's templates are for Word, ODT and XHTML documents,
+	 * which are converted with the DAISY Pipeline, not with Dotify.
+	 */
+	void showDotifyTemplatesOnly() {
+		dotifyOnly = true;
+		templates.getChildren().removeAll(statpedItems);
 	}
 	
 	Optional<Map<String, Object>> getSelectedConfiguration() {

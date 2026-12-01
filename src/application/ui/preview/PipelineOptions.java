@@ -38,9 +38,13 @@ final class PipelineOptions {
 	static final String DUPLEX = "duplex";
 	static final String MAXIMUM_SHEETS = "maximum-number-of-sheets";
 	static final String LINE_SPACING = "line-spacing";
+	/** The media type of Word documents (.docx). */
+	static final String DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 	/** Also writes a PDF of the braille as ASCII braille, next to the source file. */
 	static final String INCLUDE_PDF = "include-pdf";
 
+	/** Norwegian 6-dot braille, the table Statped's XHTML conversion uses (grade 0). The default for Word and ODT. */
+	static final String NORWEGIAN_6_DOT = "(liblouis-table:\"no-no-g0.utb\")";
 	static final String DUTCH_6_DOT = "(liblouis-table:\"nl-NL-g0.utb\")";
 	static final String DUTCH_8_DOT = "(liblouis-table:\"nl-comp8.utb\")";
 	static final String ENGLISH_UEB_1 = "(liblouis-table:\"en-ueb-g1.ctb\")";
@@ -58,7 +62,7 @@ final class PipelineOptions {
 	private static final Map<String, String> ODT_DEFAULTS = new LinkedHashMap<>();
 	private static final Map<String, String> HTML_DEFAULTS = new LinkedHashMap<>();
 	static {
-		ODT_DEFAULTS.put(BRAILLE_CODE, DUTCH_6_DOT);
+		ODT_DEFAULTS.put(BRAILLE_CODE, NORWEGIAN_6_DOT);
 		ODT_DEFAULTS.put(PAGE_WIDTH, "30");
 		ODT_DEFAULTS.put(PAGE_HEIGHT, "28");
 		ODT_DEFAULTS.put(DUPLEX, "true");
@@ -109,6 +113,9 @@ final class PipelineOptions {
 		if (name.endsWith(".odt") || "application/vnd.oasis.opendocument.text".equals(mediaType)) {
 			return Optional.of(Route.ODT);
 		}
+		if (name.endsWith(".docx") || DOCX_MEDIA_TYPE.equals(mediaType)) {
+			return Optional.of(Route.DOCX);
+		}
 		if (name.endsWith(".xhtml") || name.endsWith(".html") || name.endsWith(".htm")
 				|| "application/xhtml+xml".equals(mediaType) || "text/html".equals(mediaType)) {
 			return Optional.of(Route.HTML);
@@ -123,9 +130,11 @@ final class PipelineOptions {
 	 * @return the title
 	 */
 	static String title(Route route) {
-		return route == Route.HTML
-				? Messages.LABEL_PIPELINE_CONVERSION_STATPED.localize()
-				: Messages.LABEL_PIPELINE_CONVERSION.localize();
+		switch (route) {
+			case HTML: return Messages.LABEL_PIPELINE_CONVERSION_STATPED.localize();
+			case DOCX: return Messages.LABEL_PIPELINE_CONVERSION_WORD.localize();
+			default: return Messages.LABEL_PIPELINE_CONVERSION.localize();
+		}
 	}
 
 	/**
@@ -148,6 +157,7 @@ final class PipelineOptions {
 			new UserOption.Builder(BRAILLE_CODE)
 				.displayName(Messages.OPTION_BRAILLE_CODE.localize())
 				.defaultValue(ODT_DEFAULTS.get(BRAILLE_CODE))
+				.addValue(value(NORWEGIAN_6_DOT, Messages.OPTION_BRAILLE_CODE_NORWEGIAN_6_DOT))
 				.addValue(value(DUTCH_6_DOT, Messages.OPTION_BRAILLE_CODE_DUTCH_6_DOT))
 				.addValue(value(DUTCH_8_DOT, Messages.OPTION_BRAILLE_CODE_DUTCH_8_DOT))
 				.addValue(value(ENGLISH_UEB_1, Messages.OPTION_BRAILLE_CODE_ENGLISH_UEB_1))

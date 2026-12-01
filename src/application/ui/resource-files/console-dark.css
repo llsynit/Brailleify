@@ -1,0 +1,9 @@
+/* The console in dark mode (see Theme.java), added after console.css */
+html, body {
+	background-color: #12141a;
+	color: #e8eaef;
+}
+
+.err {
+	color: #ff7a6b;
+}

@@ -1308,6 +1308,13 @@
        <xsl:param name="node" />
        <xsl:param name="acc" select="0" />
        <xsl:choose>
+           <!-- Brailleify: no earlier list (the first list, or one that only claims to continue
+                another). Microsoft Word puts text:continue-numbering on every list, also the
+                first, and without this the template called itself forever with an empty node
+                (until Java ran out of memory). Number from the start. -->
+           <xsl:when test="not($node)">
+              <xsl:value-of select="0" />
+           </xsl:when>
            <xsl:when test="name($node) = 'text:list' and $node[@text:continue-numbering]">
                <xsl:call-template name="find-offset-numbering-list">
                    <xsl:with-param name="node" select="$node/preceding-sibling::text:list" />

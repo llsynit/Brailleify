@@ -28,6 +28,15 @@ public class TemplateView extends Stage {
 	 * @param file the file target
 	 */
 	public TemplateView(File file) {
+		this(file, false);
+	}
+
+	/**
+	 * Creates a new template view.
+	 * @param file the file target
+	 * @param dotifyOnly true to show only Dotify's templates, for a file converted with Dotify
+	 */
+	public TemplateView(File file, boolean dotifyOnly) {
 		String title = Messages.TITLE_TEMPLATES_DIALOG.localize(file==null?"":file.getName());
 		try {
 			loader = new FXMLLoader(this.getClass().getResource("Template.fxml"), Messages.getBundle());
@@ -41,6 +50,9 @@ public class TemplateView extends Stage {
 				}
 			});
 	    	loader.<TemplateController>getController().setHeading(title);
+	    	if (dotifyOnly) {
+	    		controller.showDotifyTemplatesOnly();
+	    	}
 		} catch (IOException e) {
 			logger.log(Level.WARNING, "Failed to load view", e);
 		}

@@ -55,6 +55,16 @@ public interface Converter {
 	public default boolean canWatchSource() {
 		return true;
 	}
+
+	/**
+	 * Returns true if templates can be saved from and applied to this converter's settings.
+	 * Templates are Dotify's (for example MTM's); documents converted with the DAISY Pipeline
+	 * use Statped's settings instead.
+	 * @return true if templates are offered
+	 */
+	public default boolean canUseTemplates() {
+		return true;
+	}
 	
 // Show options property
 	/**

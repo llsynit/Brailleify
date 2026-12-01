@@ -31,9 +31,9 @@
             <VBox fx:id="titles" />
             <Label fx:id="author" alignment="TOP_LEFT" text="Authors" wrapText="true" />
             <Label fx:id="dimensions" text="Width 32 cells, height 29 cells" />
-            <VBox spacing="5.0" style="-fx-border-color: gray;">
+            <VBox spacing="5.0" styleClass="group-box">
                <children>
-                  <Label style="-fx-background-color: #f4f4f4;" text="%label-range">
+                  <Label styleClass="group-box-title" text="%label-range">
                      <VBox.margin>
                         <Insets top="-10.0" />
                      </VBox.margin>
@@ -93,7 +93,7 @@
                   <Insets top="10.0" />
                </VBox.margin>
             </VBox>
-            <VBox style="-fx-border-color: gray;">
+            <VBox styleClass="group-box">
                <children>
                   <BorderPane>
                      <left>

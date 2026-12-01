@@ -107,6 +107,15 @@ public class PipelineEngineTest {
 		String contents = "\u280a\u281d\u281d\u2813\u2815\u2807\u2819\u2800\u280b\u2815\u2817\u2800\u2813\u2811\u2807\u2811"; // "innhold for hele"
 		String tocPage = java.util.Arrays.stream(pages).filter(p -> p.contains(contents)).findFirst().orElse("");
 		assertTrue("expected the table of contents to be double-spaced", tocPage.contains("<row rowgap=\"4\">"));
+		// Level 1 headings and their \u2809 underline stay single-spaced.
+		java.util.regex.Matcher underline = java.util.regex.Pattern
+				.compile("(<row[^>]*>[^<]*</row>\\s*){2}<row[^>]*>\u2800*\u2809{4,}\u2800*</row>").matcher(doubled);
+		int headings = 0;
+		while (underline.find()) {
+			headings++;
+			assertTrue("expected a single-spaced level 1 heading: " + underline.group(), !underline.group().contains("rowgap"));
+		}
+		assertTrue("expected level 1 headings with an underline", headings > 0);
 	}
 
 	/**
@@ -132,7 +141,7 @@ public class PipelineEngineTest {
 		assertTrue(text, text.contains("Not supported (left out): include-production-notes=true, skip-margin-top-of-page=true."));
 		assertTrue(text, text.contains("line-spacing=double"));
 		assertTrue(text, text.contains("Style sheet: braille.scss (Statped)"));
-		assertTrue(text, text.contains("Double line spacing: starts with the first table of contents, title page unchanged"));
+		assertTrue(text, text.contains("Double line spacing: starts with the first table of contents, title page and level 1 headings unchanged"));
 		assertTrue(text, text.contains("was added to a working copy of braille.scss; the original is unchanged"));
 		assertTrue(text, !text.contains("Warning: double line spacing"));
 		assertTrue(text, text.contains("===== DAISY Pipeline log ====="));
@@ -191,6 +200,133 @@ public class PipelineEngineTest {
 		} finally {
 			Files.deleteIfExists(pdf.toPath());
 		}
+	}
+
+	/**
+	 * Microsoft Word saves ODT files without text:sequence-decls and odt2daisy needs it; it's
+	 * added to a copy (OdtCompatibility).
+	 */
+	@Test
+	public void convertsAnOdtSavedByWord() throws Exception {
+		List<String> messages = new ArrayList<>();
+		File pef = convert(Route.ODT, resource("golden-afternoon-saved-by-word.odt"), new LinkedHashMap<>(), messages);
+		assertValidPef(pef);
+		assertTrue(Files.readString(pef.toPath()).contains("<row>"));
+		assertTrue(messages.toString(), messages.stream().anyMatch(m -> m.contains("as ODT files from Microsoft Word do")));
+	}
+
+	/**
+	 * The same document with headings (three levels), a bulleted list with a nested list, and a
+	 * numbered list, as ODT and as Word: both keep the structure and give the same braille.
+	 */
+	@Test
+	public void keepsHeadingsAndListsFromOdtAndWord() throws Exception {
+		String braille = null;
+		for (String name : new String[] {"headings-and-lists.odt", "headings-and-lists.docx"}) {
+			File folder = Files.createTempDirectory("brailleify-daisy-xml-test").toFile();
+			Map<String, String> options = new LinkedHashMap<>();
+			options.put("brailleify-daisy-xml-folder", folder.getPath());
+			// Norwegian 6-dot, Brailleify's default for Word and ODT
+			options.put("braille-code", "(liblouis-table:\"no-no-g0.utb\")");
+			Route route = name.endsWith(".docx") ? Route.DOCX : Route.ODT;
+			List<String> messages = new ArrayList<>();
+			File pef = convert(route, resource(name), options, messages);
+			assertValidPef(pef);
+			assertTrue(messages.toString(), messages.contains(
+					"Style sheet: statped-odt-docx-style.scss (a simple version of Statped's, for Word and ODT documents)"));
+			String xml = Files.readString(new File(folder, "headings-and-lists.xml").toPath());
+			String body = xml.substring(xml.indexOf("<bodymatter"));
+			assertEquals(name, 1, count(body, "<h1"));
+			assertEquals(name, 3, count(body, "<h2"));
+			assertEquals(name, 1, count(body, "<h3"));
+			assertEquals(name, 3, count(body, "<list"));
+			assertEquals(name, 9, count(body, "<li"));
+			assertTrue(name, body.contains("type=\"ol\""));
+			// The style sheet for Word and ODT (statped-odt-docx-style.scss): bullets ⠤⠤, and
+			// the number on the same line as the item ("1. Vask bærene.").
+			String written = Files.readString(pef.toPath());
+			assertTrue(name, written.contains("\u2824\u2824\u2800\u2820\u2811\u280f\u2807\u2811\u2817")); // ⠤⠤ Epler
+			assertTrue(name, written.contains("\u283c\u2801\u2804\u2800\u2820\u2827\u2801\u280e\u2805")); // 1. Vask
+			String rows = String.join("\n", written.split("<row"));
+			if (braille == null) {
+				braille = rows.substring(rows.indexOf("<page"));
+			} else {
+				assertEquals("expected the same braille from ODT and Word", braille, rows.substring(rows.indexOf("<page")));
+			}
+		}
+	}
+
+	private static long rowsWithText(String pef) {
+		return java.util.regex.Pattern.compile("<row[^>]*>([^<]*)</row>").matcher(pef).results()
+				.filter(m -> !m.group(1).replace("\u2800", "").isEmpty()).count();
+	}
+
+	private static int count(String text, String start) {
+		return text.split(java.util.regex.Pattern.quote(start) + "[ >]", -1).length - 1;
+	}
+
+	/**
+	 * An ODT with headings and lists, edited and saved in Microsoft Word. Word puts
+	 * text:continue-numbering on every list, which made odt2daisy loop until Java ran out of
+	 * memory (fixed in odt2daisy.xsl, find-offset-numbering-list).
+	 */
+	@Test(timeout = 120000)
+	public void convertsListsFromAnOdtSavedByWord() throws Exception {
+		File folder = Files.createTempDirectory("brailleify-daisy-xml-test").toFile();
+		Map<String, String> options = new LinkedHashMap<>();
+		options.put("brailleify-daisy-xml-folder", folder.getPath());
+		File pef = convert(Route.ODT, resource("headings-and-lists-saved-by-word.odt"), options, new ArrayList<>());
+		assertValidPef(pef);
+		String xml = Files.readString(new File(folder, "headings-and-lists-saved-by-word.xml").toPath());
+		String body = xml.substring(xml.indexOf("<bodymatter"));
+		assertEquals(3, count(body, "<list"));
+		assertEquals(9, count(body, "<li"));
+		assertEquals(5, count(body, "<h1") + count(body, "<h2") + count(body, "<h3"));
+		// The numbered list starts at 1, although Word says it continues the bulleted list.
+		assertTrue(body, body.contains("type=\"ol\"") && !body.matches("(?s).*type=\"ol\"[^>]*start=\"[2-9].*"));
+	}
+
+	@Test
+	public void convertsWordToValidPef() throws Exception {
+		List<String> messages = new ArrayList<>();
+		File pef = convert(Route.DOCX, resource("golden-afternoon.docx"), new LinkedHashMap<>(), messages);
+		assertValidPef(pef);
+		assertTrue(messages.toString(), messages.stream().anyMatch(m -> m.contains("word-to-dtbook")));
+		assertTrue(Files.readString(pef.toPath()).contains("<row>"));
+	}
+
+	/**
+	 * Word and ODT documents become DAISY XML first. The XML can be kept, edited, and converted
+	 * instead of the document (the DAISY XML tab).
+	 */
+	@Test
+	public void convertsTheEditedDaisyXmlInsteadOfTheDocument() throws Exception {
+		File folder = Files.createTempDirectory("brailleify-daisy-xml-test").toFile();
+		Map<String, String> keep = new LinkedHashMap<>();
+		keep.put("brailleify-daisy-xml-folder", folder.getPath());
+		List<String> first = new ArrayList<>();
+		String original = Files.readString(convert(Route.DOCX, resource("golden-afternoon.docx"), keep, first).toPath());
+		File xml = new File(folder, "golden-afternoon.xml");
+		assertTrue("expected the DAISY XML to be kept: " + java.util.Arrays.toString(folder.list()), xml.isFile());
+		String text = Files.readString(xml.toPath());
+		// word-to-dtbook writes the book on one line; Brailleify indents it so it's readable.
+		assertTrue("expected the DAISY XML to be indented", text.contains("<level1>\n") || text.contains("<level1>\r\n"));
+		assertTrue("expected the paragraphs on lines of their own", text.split("\n").length > 40);
+		// Edit: add a paragraph at the start of the book's text.
+		String edited = text.replaceFirst("(<level1[^>]*>)", "$1<p>Edited in Brailleify.</p>");
+		assertTrue("expected a level1 in " + xml, !edited.equals(text));
+		Files.writeString(xml.toPath(), edited);
+		Map<String, String> useXml = new LinkedHashMap<>();
+		useXml.put("brailleify-daisy-xml", xml.getPath());
+		List<String> second = new ArrayList<>();
+		File pef = convert(Route.DOCX, resource("golden-afternoon.docx"), useXml, second);
+		assertValidPef(pef);
+		assertTrue(second.toString(), second.stream().anyMatch(m -> m.contains("edited; the document itself wasn't read")));
+		assertTrue(second.toString(), second.stream().noneMatch(m -> m.contains("word-to-dtbook")));
+		String converted = Files.readString(pef.toPath());
+		// Pages are filled with empty rows down to the page number, so count the rows with text.
+		assertTrue("expected more rows with text with the added paragraph",
+				rowsWithText(converted) > rowsWithText(original));
 	}
 
 	@Test

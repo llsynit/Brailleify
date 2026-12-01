@@ -30,7 +30,7 @@ public class PipelineOptionsTest {
 	@Test
 	public void usesTheBulktoolDefaultsForOdt() {
 		Map<String, String> options = PipelineOptions.toPipelineOptions(Route.ODT, new HashMap<>());
-		assertEquals(PipelineOptions.DUTCH_6_DOT, options.get("braille-code"));
+		assertEquals(PipelineOptions.NORWEGIAN_6_DOT, options.get("braille-code"));
 		assertEquals("30", options.get("page-width"));
 		assertEquals("28", options.get("page-height"));
 		assertEquals("true", options.get("duplex"));
@@ -152,5 +152,20 @@ public class PipelineOptionsTest {
 		Map<String, Object> params = new HashMap<>();
 		params.put("maximum-number-of-sheets", "0");
 		PipelineOptions.toPipelineOptions(Route.HTML, params);
+	}
+
+	/** Word and ODT documents are converted to Norwegian 6-dot braille unless another code is chosen. */
+	@Test
+	public void convertsWordDocumentsToNorwegianBrailleByDefault() throws Exception {
+		java.io.File docx = new java.io.File(getClass().getResource("/application/pipeline/resource-files/golden-afternoon.docx").toURI());
+		java.io.File pef = java.io.File.createTempFile("brailleify-test-", ".pef");
+		pef.deleteOnExit();
+		application.pipeline.PipelineEngine.getInstance().convert(Route.DOCX, docx, pef,
+				PipelineOptions.toPipelineOptions(Route.DOCX, new HashMap<>()), m -> {}, null);
+		String xml = java.nio.file.Files.readString(pef.toPath());
+		// "ALL in the golden afternoon": Norwegian marks a word in capitals with dot 6 twice
+		// (Dutch: dots 4-5), and a capital letter with dot 6 (Dutch: dots 4-6).
+		assertTrue(xml, xml.contains("\u2820\u2820\u2801\u2807\u2807"));
+		assertTrue("expected no Dutch capital signs", !xml.contains("\u2818\u2801\u2807\u2807") && !xml.contains("\u2828"));
 	}
 }

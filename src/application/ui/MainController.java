@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.URI;
@@ -119,9 +120,7 @@ import javafx.scene.web.WebView;
 import javafx.stage.FileChooser;
 import javafx.stage.FileChooser.ExtensionFilter;
 import javafx.stage.Modality;
-import javafx.stage.Stage;
 import javafx.stage.Window;
-import javafx.stage.WindowEvent;
 
 /**
  * Provides the controller for the main view.
@@ -500,8 +499,13 @@ public class MainController {
 				watchSourceMenuItem.setDisable(!v.canWatchSource());
 				BooleanBinding refreshDisableBinding = tabBindings.add(Bindings.not(v.isIdleProperty()));
 				refreshConverterMenuItem.disableProperty().bind(refreshDisableBinding);
-				applyTemplateMenuItem.disableProperty().bind(refreshDisableBinding);
-				saveTemplateMenuItem.disableProperty().bind(refreshDisableBinding);	
+				// Templates are Dotify's (for example MTM's): not offered for documents converted
+				// with the DAISY Pipeline, which use Statped's settings.
+				BooleanBinding templateDisableBinding = v.canUseTemplates()
+						? refreshDisableBinding
+						: tabBindings.add(Bindings.createBooleanBinding(() -> true));
+				applyTemplateMenuItem.disableProperty().bind(templateDisableBinding);
+				saveTemplateMenuItem.disableProperty().bind(templateDisableBinding);
 			}
 			for (ExportActionDescription ead : exportActions.listActions(p.fileDetails().get())) {
 				MenuItem it = new MenuItem(ead.getName());
@@ -588,8 +592,18 @@ public class MainController {
 	
 	@FXML void clearConsole() {
 		synchronized (console) {
-			console.getEngine().loadContent("<html><body></body></html>");
+			// The console's style is in console.css; in dark mode console-dark.css is linked too.
+			String dark = Theme.usesDarkLook() ? "<style>" + consoleDarkStyle() + "</style>" : "";
+			console.getEngine().loadContent("<html><head>" + dark + "</head><body></body></html>");
 			console.getEngine().setUserStyleSheetLocation(this.getClass().getResource("resource-files/console.css").toString());
+		}
+	}
+
+	private String consoleDarkStyle() {
+		try (InputStream in = this.getClass().getResourceAsStream("resource-files/console-dark.css")) {
+			return in != null ? new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8) : "";
+		} catch (IOException e) {
+			return "";
 		}
 	}
 
@@ -636,8 +650,9 @@ public class MainController {
 	
 	void openArgs(StartupDetails args) {
 		File file = args.getFile();
-		if (file != null && file.getName().toLowerCase().endsWith(".odt")) {
-			// ODT files are converted to braille, as when they are imported.
+		String lower = file != null ? file.getName().toLowerCase() : "";
+		if (lower.endsWith(".odt") || lower.endsWith(".docx")) {
+			// ODT and Word files are converted to braille, as when they are imported.
 			Platform.runLater(()->selectTemplateAndOpen(file));
 		} else {
 			Platform.runLater(()->addTab(args.getFile().getName(), args));
@@ -723,6 +738,13 @@ public class MainController {
 		getSelectedPreview().flatMap(v->v.getConverter()).ifPresent(v->v.selectTemplateAndApply());
 	}
 	
+	/**
+	 * Edit &gt; Copy: copies what has focus (see {@link CopySupport}).
+	 */
+	@FXML void copy() {
+		CopySupport.copyFocused(topMenuBar.getScene());
+	}
+
 	@FXML void openFindDialog() {
 		if (findDialog==null) {
 			findDialog = new FindView();
@@ -1101,7 +1123,7 @@ public class MainController {
 
     /**
      * Converts a document to braille. First asks what kind of document it is: a word processor
-     * document (.odt) or an XHTML book, each converted with Statped's settings, or another type.
+     * document (.docx or .odt) or an XHTML book, each converted with Statped's settings, or another type.
      */
     @FXML void showImportDialog() {
     	ConvertChoiceView choiceView = new ConvertChoiceView();
@@ -1114,8 +1136,10 @@ public class MainController {
     	}
     	switch (choice.get()) {
     		case ODT:
+    			// Word and ODT documents have the same settings; the converter tells them apart by
+    			// the file name.
     			convertWithStatpedSettings(Route.ODT, Messages.TITLE_IMPORT_SOURCE_DOCUMENT_DIALOG.localize(),
-    					new ExtensionFilter(Messages.EXTENSION_FILTER_ODT.localize(), "*.odt"));
+    					new ExtensionFilter(Messages.EXTENSION_FILTER_ODT.localize(), "*.docx", "*.odt"));
     			break;
     		case XHTML:
     			convertWithStatpedSettings(Route.HTML, Messages.TITLE_IMPORT_SOURCE_DOCUMENT_DIALOG.localize(),
@@ -1149,11 +1173,16 @@ public class MainController {
     	}
     }
 
+    /**
+     * Dotify (classic): converts a file with Dotify, with a template. Only the formats Dotify
+     * converts are offered; Word, ODT and XHTML documents are converted with the DAISY Pipeline.
+     */
     private void showImportAnyDialog() {
     	Window stage = root.getScene().getWindow();
     	FileChooser fileChooser = new FileChooser();
     	fileChooser.setTitle(Messages.TITLE_IMPORT_SOURCE_DOCUMENT_DIALOG.localize());
 		List<FormatDetails> details = newImportFormatDetailsStream()
+				.filter(d -> d.getExtensions().stream().noneMatch(e -> StatpedTemplates.isConvertedWithPipeline("x." + e)))
 				.collect(Collectors.toList());
 
 		fileChooser.getExtensionFilters().add(toSupportedFilesExtensionFilter(details.stream()));
@@ -1164,13 +1193,32 @@ public class MainController {
     	File selected = fileChooser.showOpenDialog(stage);
     	if (selected!=null) {
     		Settings.getSettings().setLastOpenPath(selected.getParentFile());
-    		selectTemplateAndOpen(selected);
+    		selectTemplateAndOpen(selected, !StatpedTemplates.isConvertedWithPipeline(selected.getName()));
     	}
     }
 	
+	/**
+	 * Converts a file that was opened or dropped on the window. Word, ODT and XHTML documents get
+	 * Statped's settings straight away, as in "Convert a document to braille"; other files are
+	 * converted with Dotify, after the template dialog.
+	 */
 	private void selectTemplateAndOpen(File selected) {
+		Optional<Map<String, Object>> statped = StatpedTemplates.settingsForFile(selected.getName());
+		if (statped.isPresent()) {
+			addSourceTab(selected, statped.get());
+		} else {
+			selectTemplateAndOpen(selected, true);
+		}
+	}
+
+	/**
+	 * Asks for a template (if that's set in the preferences), then converts the file.
+	 * @param selected the file
+	 * @param dotifyOnly true to offer only Dotify's templates (Dotify classic)
+	 */
+	private void selectTemplateAndOpen(File selected, boolean dotifyOnly) {
 		TemplateView dialog = null;
-		if (Settings.getSettings().getShowTemplateDialogOnImport() && (dialog = new TemplateView(selected)).hasTemplates()) {
+		if (Settings.getSettings().getShowTemplateDialogOnImport() && (dialog = new TemplateView(selected, dotifyOnly)).hasTemplates()) {
 			// choose template
 			dialog.initOwner(root.getScene().getWindow());
 			dialog.initModality(Modality.APPLICATION_MODAL); 
@@ -1185,8 +1233,10 @@ public class MainController {
 	}
 
 	@FXML void closeApplication() {
-		Stage stage = ((Stage)root.getScene().getWindow());
-		stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST));
+		// Firing a close request only runs the checks; it doesn't close the window.
+		if (confirmShutdown()) {
+			Platform.exit();
+		}
 	}
 
 	@FXML void openHelpTab() {

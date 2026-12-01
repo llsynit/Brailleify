@@ -10,13 +10,12 @@ import application.l10n.Messages;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
@@ -46,19 +45,20 @@ public class OptionItem extends BorderPane {
 	 */
 	public OptionItem(UserOption option, boolean disabled, Object value) {
 		this.disabled = disabled;
-		HBox keyValue = new HBox();
-		keyValue.setSpacing(5);
+		// Stacked: the name, then the field across the whole width, then the description. All
+		// fields line up and have the same width. The name is the field's label, so screen
+		// readers announce it with the field.
 		this.key = option.getKey();
-		Text name = new Text(option.getDisplayName());
+		Label name = new Label(option.getDisplayName());
 		name.getStyleClass().add("option-name");
-		keyValue.getChildren().add(name);
-		Region r = new Region();
-		HBox.setHgrow(r, Priority.ALWAYS);
-		keyValue.getChildren().add(r);
+		name.setWrapText(true);
+		name.setMinHeight(Region.USE_PREF_SIZE);
+		setTop(name);
 		if (disabled) {
 			Label above = new Label(Messages.LABEL_EDIT_ABOVE.localize());
 			above.getStyleClass().add("option-edit-above");
-			keyValue.getChildren().add(above);
+			setCenter(above);
+			setAlignment(above, Pos.CENTER_LEFT);
 		} else if (option.hasValues()) {
 			choiceValue = new ChoiceBox<>();
 			choiceValue.getItems().add(new TaskOptionValueAdapter(new UserOptionValue.Builder("").displayName("").build()));
@@ -76,21 +76,29 @@ public class OptionItem extends BorderPane {
 			choiceValue.getSelectionModel().selectedItemProperty().addListener((v, ov, nv)->{
 				updateStyle(nv.getValue().getName());
 			});
-			keyValue.getChildren().add(choiceValue);
+			choiceValue.setMaxWidth(Double.MAX_VALUE);
+			name.setLabelFor(choiceValue);
+			setCenter(choiceValue);
 		} else {
 			stringValue = new TextField();
 			stringValue.setPromptText(option.getDefaultValue());
 			stringValue.textProperty().addListener((v, ov, nv)->updateStyle(nv));
-			keyValue.getChildren().add(stringValue);
+			stringValue.setMaxWidth(Double.MAX_VALUE);
+			name.setLabelFor(stringValue);
+			setCenter(stringValue);
 		}
-		setCenter(keyValue);
 		originalDescription = option.getDescription();
 		description = new Text(originalDescription);
 		description.getStyleClass().add("option-description");
-		description.setWrappingWidth(200);
-		description.setTextAlignment(TextAlignment.RIGHT);
+		description.setTextAlignment(TextAlignment.LEFT);
+		// Wrap the description to the width of the setting.
+		description.wrappingWidthProperty().bind(widthProperty().subtract(snappedLeftInset() + snappedRightInset() + 24));
 		setBottom(description);
-		setAlignment(description, Pos.CENTER_RIGHT);
+		setAlignment(description, Pos.CENTER_LEFT);
+		setMargin(description, new Insets(4, 0, 0, 0));
+		// No empty line when there's no description (or message).
+		description.visibleProperty().bind(description.textProperty().isNotEmpty());
+		description.managedProperty().bind(description.visibleProperty());
 		if (value!=null) {
 			originalValue = value.toString();
 			setValue(value.toString(), false);

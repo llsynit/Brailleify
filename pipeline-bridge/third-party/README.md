@@ -16,5 +16,9 @@ Changes from the original sources:
 - `JODL/com/versusoft/packages/jodl/OdtUtils.java`: removed the import of
   `com.sun.org.apache.xpath.internal.XPathAPI`, which is internal to the JDK and blocked from
   Java 9 on.
+- `odt2daisy/com/versusoft/packages/ooo/odt2daisy/xslt/odt2daisy.xsl`: `find-offset-numbering-list`
+  stops when there's no earlier list. Microsoft Word puts `text:continue-numbering` on every list,
+  also the first one, and the template then called itself forever with an empty node until Java
+  ran out of memory.
 - `JODL/com/versusoft/packages/jodl/XPathAPI.java`: added. Replaces that class with the standard
   `javax.xml.xpath` API.

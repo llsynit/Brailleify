@@ -1,7 +1,3 @@
-.split-pane *.split-pane-divider {
-    -fx-padding: 0 1 0 1;
-}
-
 #scrollLockButton {
 	-fx-graphic: url('resource-files/unlock.png');
 }
@@ -18,26 +14,63 @@
 	-fx-pref-width: 40px;
 	-fx-pref-height: 40px;
 }
-/* Start screen, shown when no file is open */
+/* Start screen, shown when no file is open. The colours are named in resource-files/style.css. */
 .start-screen {
-	-fx-background-color: -fx-background;
+	-fx-background-color: -bf-surface;
 	-fx-padding: 40px;
 }
 
 .start-title {
-	-fx-font-size: 20px;
+	-fx-text-fill: -bf-text;
+	-fx-font-size: 24px;
 	-fx-font-weight: bold;
-	-fx-padding: 0 0 12px 0;
-}
-
-.start-button {
-	-fx-font-size: 16px;
-	-fx-pref-width: 380px;
-	-fx-padding: 10px 16px;
-}
-
-.start-description {
-	-fx-max-width: 380px;
 	-fx-padding: 0 0 16px 0;
 }
 
+.start-button {
+	-fx-font-size: 15px;
+	-fx-pref-width: 380px;
+	-fx-padding: 11px 16px;
+	-fx-background-radius: 8px;
+	-fx-border-radius: 8px;
+}
+
+/* The other choices: outlined in blue */
+.start-button:hover {
+	-fx-background-color: -bf-control-hover;
+}
+
+.start-button:default {
+	-fx-background-color: -bf-accent;
+	-fx-border-color: -bf-accent;
+	-fx-text-fill: #ffffff;
+}
+
+.start-button:default:hover {
+	-fx-background-color: -bf-accent-hover;
+}
+
+.start-button:disabled {
+	-fx-opacity: 0.45;
+}
+
+.start-description {
+	-fx-text-fill: -bf-muted;
+	-fx-max-width: 380px;
+	-fx-padding: 0 0 18px 0;
+}
+
+/* The bar above the console */
+.console-toolbar {
+	-fx-background-color: -bf-surface;
+	-fx-border-color: transparent transparent -bf-border transparent;
+}
+
+/* The headings of the groups in "Convert a document to braille": Statped (DAISY Pipeline) and
+ * Dotify (classic) */
+.convert-group-title {
+	-fx-text-fill: -bf-muted;
+	-fx-font-size: 13px;
+	-fx-font-weight: bold;
+	-fx-padding: 10px 0 0 0;
+}

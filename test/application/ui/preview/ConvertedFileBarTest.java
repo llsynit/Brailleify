@@ -40,6 +40,9 @@ public class ConvertedFileBarTest {
 			started.countDown(); // already started
 		}
 		started.await();
+		// Keep JavaFX running when a test closes the last window (for example a dialog). Otherwise
+		// JavaFX shuts down, and every later JavaFX test waits for it forever.
+		Platform.setImplicitExit(false);
 	}
 
 	static <T> T onFx(FxCall<T> c) throws Exception {

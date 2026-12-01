@@ -27,9 +27,14 @@ import java.util.stream.Stream;
  * <ul>
  * <li>{@link #ODT}: {@link OdtToPef}, the way luisterpunt-bulktool does it (odt2daisy, then
  * dtbook-to-pef).</li>
+ * <li>{@link #DOCX}: {@link WordToPef} (word-to-dtbook, then dtbook-to-pef).</li>
  * <li>{@link #HTML}: {@link HtmlToPef}, the way Statped's bok_to_pef does it (Statped's
  * stylesheets, then html-to-pef).</li>
  * </ul>
+ *
+ * <p>ODT and Word documents become DAISY XML first; the options {@code brailleify-daisy-xml} and
+ * {@code brailleify-daisy-xml-folder} let Brailleify keep that XML and convert an edited version
+ * of it (see {@link ViaDaisyXml}).</p>
  *
  * <p>Both run their Pipeline script with {@link ScriptRunner} and write a {@link ConversionLog}.</p>
  *
@@ -43,6 +48,8 @@ public final class PipelineConverter {
 
 	/** Converts ODT through DAISY XML (dtbook-to-pef). */
 	public static final String ODT = "odt";
+	/** Converts Word (.docx) through DAISY XML (word-to-dtbook, then dtbook-to-pef). */
+	public static final String DOCX = "docx";
 	/** Converts HTML with Statped's preparation (html-to-pef). */
 	public static final String HTML = "html";
 
@@ -62,6 +69,10 @@ public final class PipelineConverter {
 				throw new IllegalStateException("The DAISY Pipeline has no " + conversion.scriptId() + " script");
 			}
 		}
+		// Word documents need one more script; without it, only Word conversion is unavailable.
+		if (runner.hasScript(WordToPef.WORD_TO_DTBOOK)) {
+			conversions.put(DOCX, new WordToPef(runner));
+		}
 	}
 
 	private static String readPipelineVersion() {
@@ -79,7 +90,7 @@ public final class PipelineConverter {
 	/**
 	 * Converts a document to PEF.
 	 *
-	 * @param route {@link #ODT} or {@link #HTML}
+	 * @param route {@link #ODT}, {@link #DOCX} or {@link #HTML}
 	 * @param source the document
 	 * @param pef the PEF file to write; it is replaced if it exists
 	 * @param options options for the Pipeline script (dtbook-to-pef for ODT, html-to-pef for HTML),

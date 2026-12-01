@@ -73,6 +73,18 @@ public class ConverterPanelTest {
 		}
 	}
 
+	/** Templates are Dotify's: Statped's documents (DAISY Pipeline) don't offer them. */
+	@Test
+	public void offersNoTemplatesForPipelineDocuments() throws Exception {
+		EditorWrapperController editor = open(copyOfSampleBook());
+		try {
+			assertFalse(editor.getConverter().get().canUseTemplates());
+			assertFalse(editor.getConverter().get().canWatchSource());
+		} finally {
+			ConvertedFileBarTest.onFx(() -> { editor.closing(); return null; });
+		}
+	}
+
 	@Test
 	public void showsTheResultAndOpensThePdfAndLog() throws Exception {
 		assumeTrue("The DAISY Pipeline jars aren't available", PipelineEngine.isAvailable());

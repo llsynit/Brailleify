@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.LinkedHashMap;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.regex.Matcher;
@@ -69,6 +70,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
@@ -110,6 +112,7 @@ public class DotifyController extends BorderPane implements Converter {
 	@FXML private HBox logBox;
 	@FXML private Button openLogButton;
 	@FXML private Button openPdfButton;
+	@FXML private Button editDocumentButton;
 	@FXML private Button cancelButton;
 	private final File input;
 	private final BaseFolder outFolder;
@@ -122,6 +125,11 @@ public class DotifyController extends BorderPane implements Converter {
 	private String locale;
 	// How the DAISY Pipeline converts the file (ODT and HTML files); empty if Dotify does.
 	private final Optional<Route> pipelineRoute;
+	// Word and ODT documents become DAISY XML first; it's kept here so it can be shown and edited.
+	private final DaisyXml daisyXml;
+	// What the next conversion converts: the document, or the edited DAISY XML (chosen in applyClicked)
+	private volatile boolean convertEditedDaisyXml = false;
+	private Consumer<File> onDaisyXml = f -> {};
 	// The log of the latest conversion with the DAISY Pipeline, also if it failed.
 	private volatile File conversionLog;
 	// The braille file of the latest successful conversion (a temporary file), and how many
@@ -162,6 +170,9 @@ public class DotifyController extends BorderPane implements Converter {
 		this.input = selected.getPath().toFile();
 		this.locale = tag;
 		this.pipelineRoute = PipelineOptions.route(selected);
+		this.daisyXml = pipelineRoute.filter(DaisyXml::isUsedBy).isPresent() ? new DaisyXml(input) : null;
+		editDocumentButton.setVisible(daisyXml != null);
+		editDocumentButton.setManaged(daisyXml != null);
 		logBox.setVisible(pipelineRoute.isPresent());
 		logBox.setManaged(pipelineRoute.isPresent());
 		// ODT and XHTML files are converted again only when the user clicks Apply, so editing and
@@ -333,7 +344,8 @@ public class DotifyController extends BorderPane implements Converter {
 	
 	@Override
 	public void selectTemplateAndApply() {
-		TemplateView dialog = new TemplateView(input);
+		// Only Dotify's templates: Statped's settings aren't templates.
+		TemplateView dialog = new TemplateView(input, true);
 		dialog.initOwner(getScene().getWindow());
 		dialog.initModality(Modality.APPLICATION_MODAL); 
 		dialog.showAndWait();
@@ -367,9 +379,68 @@ public class DotifyController extends BorderPane implements Converter {
 		if (!optionsValid.get()) {
 			return;
 		}
-		if (beforeApply.getAsBoolean()) {
-			requestRefresh();
+		if (!beforeApply.getAsBoolean()) {
+			return;
 		}
+		if (daisyXml != null) {
+			Optional<Boolean> edited = chooseDaisyXml();
+			if (!edited.isPresent()) {
+				return;
+			}
+			convertEditedDaisyXml = edited.get();
+		}
+		requestRefresh();
+	}
+
+	/**
+	 * Decides whether the next conversion of a Word or ODT document converts the document, or the
+	 * DAISY XML the user edited. If both have changed since the XML was made, asks.
+	 * @return true for the edited DAISY XML, false for the document, empty if the user cancelled
+	 */
+	private Optional<Boolean> chooseDaisyXml() {
+		boolean xmlEdited = daisyXml.isEdited();
+		if (!xmlEdited) {
+			return Optional.of(false);
+		}
+		if (!daisyXml.documentChanged()) {
+			return Optional.of(true);
+		}
+		ButtonType useDocument = new ButtonType(Messages.BUTTON_USE_DOCUMENT.localize(), ButtonBar.ButtonData.OTHER);
+		ButtonType useXml = new ButtonType(Messages.BUTTON_USE_DAISY_XML.localize(), ButtonBar.ButtonData.OK_DONE);
+		Alert alert = new Alert(AlertType.CONFIRMATION, Messages.MESSAGE_BOTH_CHANGED.localize(input.getName()),
+				useXml, useDocument, ButtonType.CANCEL);
+		alert.setHeaderText(Messages.MESSAGE_BOTH_CHANGED_HEADER.localize());
+		if (getScene() != null) {
+			alert.initOwner(getScene().getWindow());
+		}
+		Optional<ButtonType> answer = alert.showAndWait();
+		if (answer.isPresent() && answer.get() == useXml) {
+			return Optional.of(true);
+		}
+		if (answer.isPresent() && answer.get() == useDocument) {
+			return Optional.of(false);
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * Sets what to call with the DAISY XML file of a Word or ODT document, each time a conversion
+	 * has made it from the document (also when the document is opened, if it was made before).
+	 * @param action the action
+	 */
+	void setOnDaisyXml(Consumer<File> action) {
+		this.onDaisyXml = action != null ? action : f -> {};
+		if (daisyXml != null) {
+			daisyXml.file().ifPresent(onDaisyXml);
+		}
+	}
+
+	/**
+	 * Opens the Word or ODT document in the computer's word processor, to edit it. When it's saved
+	 * there, the converter panel says so, and Convert again converts the changed document.
+	 */
+	@FXML void editDocument() {
+		openFile(input);
 	}
 	
 	@Override
@@ -389,6 +460,14 @@ public class DotifyController extends BorderPane implements Converter {
 
 	@Override
 	public boolean canWatchSource() {
+		return !pipelineRoute.isPresent();
+	}
+
+	/**
+	 * Templates are Dotify's, so they're only offered for documents converted with Dotify.
+	 */
+	@Override
+	public boolean canUseTemplates() {
 		return !pipelineRoute.isPresent();
 	}
 
@@ -751,6 +830,11 @@ public class DotifyController extends BorderPane implements Converter {
 							setOptions(dr.getTaskSystem(), dr.getResults(), opts);
 						}
 						setFinished(true, dr.getSummary());
+						if (daisyXml != null && dt instanceof PipelineFileTask && !((PipelineFileTask) dt).fromEditedXml) {
+							// The DAISY XML was made from the document again: show it.
+							daisyXml.madeFromDocument(((PipelineFileTask) dt).documentStamp);
+							daisyXml.file().ifPresent(onDaisyXml);
+						}
 						successfulConversions.set(successfulConversions.get()+1);
 						if (applyButton.getStyleClass().remove("convert-first")) {
 							applyButton.setText(Messages.BUTTON_APPLY.localize());
@@ -998,7 +1082,14 @@ public class DotifyController extends BorderPane implements Converter {
 		private final File outputFile;
 		private final Map<String, Object> params;
 
+		// True if the edited DAISY XML is converted instead of the document (Word and ODT)
+		private final boolean fromEditedXml;
+		// When the document was last changed, as the conversion starts
+		private final long documentStamp;
+
 		PipelineFileTask(Route route, AnnotatedFile inputFile, File outputFile, Map<String, Object> params) {
+			this.fromEditedXml = daisyXml != null && convertEditedDaisyXml;
+			this.documentStamp = inputFile.getPath().toFile().lastModified();
 			this.route = route;
 			this.inputFile = inputFile;
 			this.outputFile = outputFile;
@@ -1013,7 +1104,10 @@ public class DotifyController extends BorderPane implements Converter {
 			if (!PipelineEngine.isAvailable()) {
 				throw new IOException(Messages.MESSAGE_PIPELINE_MISSING.localize());
 			}
-			Map<String, String> options = PipelineOptions.toPipelineOptions(route, params);
+			Map<String, String> options = new LinkedHashMap<>(PipelineOptions.toPipelineOptions(route, params));
+			if (daisyXml != null) {
+				options.putAll(daisyXml.optionsFor(fromEditedXml));
+			}
 			logger.info("About to convert " + inputFile.getPath() + " with the DAISY Pipeline, options " + options);
 			// Starts the Pipeline on first use, which takes a few seconds.
 			// The messages include the conversion report (Pipeline version, options used, options

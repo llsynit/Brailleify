@@ -66,7 +66,16 @@ public class EditorWrapperController extends BorderPane implements Editor {
 					:FileDetailsCatalog.PEF_FORMAT;
 			resultIsPef = FileDetailsCatalog.PEF_FORMAT.getMediaType().equals(previewDetails.getMediaType());
 			OpenableEditor pr = previewMaker.newPreview(previewDetails).orElse(null);
-			prv = getEditor(selected, pr);
+			if (pr != null && PipelineOptions.route(selected).filter(DaisyXml::isUsedBy).isPresent()) {
+				// Word and ODT documents: the second tab shows the DAISY XML the document becomes,
+				// for editing, once the first conversion has made it.
+				SourcePreviewController withXml = new SourcePreviewController();
+				withXml.openWithLaterSource(pr, Messages.LABEL_DAISY_XML_TAB.localize(),
+						Messages.LABEL_DAISY_XML_PLACEHOLDER.localize());
+				prv = withXml;
+			} else {
+				prv = getEditor(selected, pr);
+			}
 			try {
 				String tag = Settings.getSettings().getString(Keys.locale, Locale.getDefault().toLanguageTag());
 				dotify = new DotifyController(selected, tag, previewDetails, options, f ->
@@ -87,6 +96,7 @@ public class EditorWrapperController extends BorderPane implements Editor {
 		if (dotify!=null && prv instanceof SourcePreviewController) {
 			SourcePreviewController source = (SourcePreviewController)prv;
 			dotify.setBeforeApply(()->askToSaveSource(source, ret));
+			dotify.setOnDaisyXml(source::showSource);
 		}
 		if (ret.convertedFileBar!=null) {
 			BorderPane preview = new BorderPane(prv.getNode());

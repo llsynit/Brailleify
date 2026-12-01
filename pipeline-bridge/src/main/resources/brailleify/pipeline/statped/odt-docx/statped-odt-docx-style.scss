@@ -1,0 +1,130 @@
+@charset "UTF-8";
+
+/*
+ * statped-odt-docx-style.scss (Brailleify): a simple braille style sheet for Word and ODT
+ * documents, which become DAISY XML (DTBook) before they're converted with the DAISY Pipeline's
+ * dtbook-to-pef script.
+ *
+ * Based on Statped's braille.scss for XHTML books (../html-to-pef/braille.scss), with the element
+ * names of DTBook instead of HTML (level1 for section, list for ul/ol, and so on), and only the
+ * basics: headings, paragraphs, lists, title and author, and braille page numbers.
+ *
+ * The Pipeline's default style sheet for dtbook-to-pef is applied first; this one is added to it.
+ * The braille code, the page size and the line spacing come from the settings in the converter
+ * panel, so they aren't set here.
+ */
+
+/* -------------------------------------------------------------------------- */
+/*                Braille page numbers                                        */
+/* -------------------------------------------------------------------------- */
+
+/* As in Statped's body pages: the page number at the bottom, in the middle. */
+@page {
+	margin-bottom: 1;
+	@bottom-center {
+		content: counter(page);
+	}
+}
+
+/* -------------------------------------------------------------------------- */
+/*                Title and author                                            */
+/* -------------------------------------------------------------------------- */
+
+doctitle {
+	text-align: center;
+	margin-top: 2;
+	margin-bottom: 1;
+}
+
+docauthor {
+	text-align: center;
+	margin-bottom: 2;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                Headings (as in Statped's braille.scss)                     */
+/* -------------------------------------------------------------------------- */
+
+h1, h2, h3, h4, h5, h6 {
+	text-indent: 0;
+	hyphens: none;
+	page-break-after: avoid;
+	border: none;
+}
+
+/* depth 1: a line of ⠉ under the heading */
+h1 {
+	margin: 2 4 1 5;
+	-obfl-underline: ⠉;
+}
+
+/* depth 2 */
+h2 {
+	margin: 2 4 1 5;
+}
+
+/* depth 3 */
+h3 {
+	margin: 1 4 0 5;
+}
+
+/* depth 4 to 6 */
+h4, h5, h6 {
+	margin: 1 5 0 0;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                Paragraphs                                                  */
+/* -------------------------------------------------------------------------- */
+
+p {
+	text-indent: 2;
+	widows: 2;
+	orphans: 2;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                Lists (as in Statped's braille.scss)                        */
+/* -------------------------------------------------------------------------- */
+
+list {
+	margin-top: 0;
+	margin-left: 2;
+	margin-bottom: 1;
+	counter-reset: list-item;
+}
+
+list[type="ul"] {
+	list-style-type: "⠤⠤";
+}
+
+list[type="pl"] {
+	list-style-type: none;
+}
+
+li {
+	display: list-item;
+	text-indent: -2;
+	orphans: 2;
+}
+
+/* A list inside a list item: indented under it, without space around it */
+li > list {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+/* The text of a list item is in a p: keep it on the same line as the bullet or number. */
+li > p:first-child {
+	display: inline;
+	text-indent: 0;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                Print page numbers                                          */
+/* -------------------------------------------------------------------------- */
+
+/* Print page numbers from the document aren't shown in the text. */
+pagenum {
+	display: none;
+}

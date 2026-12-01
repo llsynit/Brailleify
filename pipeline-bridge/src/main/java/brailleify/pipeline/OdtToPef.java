@@ -21,38 +21,30 @@ import com.versusoft.packages.ooo.odt2daisy.Odt2Daisy;
 
 /**
  * ODT to PEF, the way luisterpunt-bulktool does it: odt2daisy turns the ODT into DAISY XML
- * (DTBook), and the Pipeline's dtbook-to-pef script turns that into PEF.
+ * (DTBook), and the Pipeline's dtbook-to-pef script turns that into PEF (see {@link ViaDaisyXml}).
  */
-final class OdtToPef implements Conversion {
-
-	static final String SCRIPT = "dtbook-to-pef";
-
-	private final ScriptRunner runner;
+final class OdtToPef extends ViaDaisyXml {
 
 	OdtToPef(ScriptRunner runner) {
-		this.runner = runner;
+		super(runner);
 	}
 
 	@Override
-	public String scriptId() {
-		return SCRIPT;
-	}
-
-	@Override
-	public void convert(File source, File work, File pef, Map<String, String> options, ConversionLog log,
-			Consumer<String> out, Consumer<String> jobMessages, DoubleConsumer progress) throws IOException {
+	File toDaisyXml(File source, File folder, ConversionLog log, Consumer<String> out, Consumer<String> jobMessages,
+			DoubleConsumer progress) throws IOException {
 		out.accept("Converting " + source.getName() + " to DAISY XML (odt2daisy)");
-		File dtbook = toDtbook(source, work);
-		progress.accept(PREPARED);
-		out.accept("Converting DAISY XML to braille");
-		ScriptRunner.Prepared script = runner.prepare(SCRIPT, null, options);
-		runner.run(script, dtbook, pef, log, out, jobMessages, p -> progress.accept(PREPARED + (1 - PREPARED) * p));
+		// ODT files from Microsoft Word lack parts odt2daisy needs; add them to a copy. The copy
+		// goes next to the DAISY XML folder, not in it, so it isn't kept with the XML.
+		File odt = OdtCompatibility.prepare(source, folder.getAbsoluteFile().getParentFile(), out);
+		File dtbook = toDtbook(odt, folder);
+		progress.accept(1);
+		return dtbook;
 	}
 
 	/** ODT to DTBook, as in luisterpunt-bulktool's odt2daisy.java. */
-	private static File toDtbook(File odt, File work) throws IOException {
-		File dtbook = new File(work, odt.getName().replaceAll("\\.[^.]*$", "") + ".xml");
-		File images = new File(work, "images");
+	private static File toDtbook(File odt, File folder) throws IOException {
+		File dtbook = new File(folder, odt.getName().replaceAll("\\.[^.]*$", "") + ".xml");
+		File images = new File(folder, "images");
 		images.mkdirs();
 		// odt2daisy changes the JVM's default locale while it runs, and doesn't restore it if it
 		// fails. That would also change Brailleify's language, so restore it here in every case.

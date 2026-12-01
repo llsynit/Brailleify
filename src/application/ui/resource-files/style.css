@@ -1,0 +1,571 @@
+/* Brailleify's look, for every window and dialog (see Theme.java): a blue header (the menu bar
+ * and the tool bar), flat controls with rounded corners, blue for the main action and links.
+ *
+ * The colours are named here, on .root, and used by name in this file and the app's other style
+ * sheets (main.css, dotify.css). dark.css changes only these names for dark mode.
+ */
+.root {
+	/* The header */
+	-bf-header: linear-gradient(to right, #1a3ab8, #2453d6);
+	-bf-header-text: #ffffff;
+	-bf-header-control: rgba(255, 255, 255, 0.14);
+	-bf-header-control-hover: rgba(255, 255, 255, 0.24);
+	-bf-header-border: rgba(255, 255, 255, 0.28);
+
+	/* Surfaces: the window, the side panel (converter settings), cards and fields */
+	-bf-surface: #f6f7f9;
+	-bf-panel: #eef0f4;
+	-bf-card: #ffffff;
+	-bf-field: #ffffff;
+	-bf-border: #d9dde5;
+	-bf-border-strong: #c3c9d4;
+
+	/* Text */
+	-bf-text: #1b1f27;
+	-bf-muted: #5c6474;
+	-bf-faint: #8a93a3;
+
+	/* Controls */
+	-bf-control: #ffffff;
+	-bf-control-hover: #f0f3f8;
+	-bf-control-pressed: #e3e8f0;
+
+	/* Colours with a meaning */
+	-bf-accent: #1f63e8;
+	-bf-accent-hover: #3474f0;
+	-bf-accent-pressed: #1853c4;
+	-bf-accent-text: #1a56cf;
+	-bf-accent-soft: #e6eefe;
+	-bf-danger: #d93f45;
+	-bf-danger-text: #b42318;
+	-bf-warning-text: #8a5300;
+	-bf-success: #18a874;
+	-bf-banner: #e9f0ff;
+	-bf-banner-border: #c6d6fb;
+	-bf-banner-saved: #e7f7ef;
+	-bf-banner-saved-border: #b5e3cb;
+	-bf-changed: #dcebff;
+	-bf-scrollbar: #c3c9d4;
+
+	/* JavaFX's own controls take their colours from these */
+	-fx-base: -bf-control;
+	-fx-background: -bf-surface;
+	-fx-control-inner-background: -bf-field;
+	-fx-control-inner-background-alt: -bf-surface;
+	-fx-accent: -bf-accent;
+	-fx-focus-color: -bf-accent;
+	-fx-faint-focus-color: transparent;
+	-fx-default-button: -bf-accent;
+	-fx-selection-bar: -bf-accent;
+	-fx-selection-bar-non-focused: -bf-control-pressed;
+	-fx-text-base-color: -bf-text;
+	-fx-mid-text-color: -bf-muted;
+
+	-fx-background-color: -bf-surface;
+	-fx-font-size: 13px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* The header: menu bar and tool bar                                          */
+/* -------------------------------------------------------------------------- */
+
+/* The box that holds the menu bar and the tool bar of the main window */
+.app-header {
+	-fx-background-color: -bf-header;
+}
+
+.app-header .menu-bar,
+.app-header .tool-bar {
+	-fx-background-color: transparent;
+}
+
+/* On macOS and Windows 11 the main window's title bar gets this blue (MacTitleBar.java,
+ * WindowsTitleBar.java), and the header is made the same flat blue, so they look like one bar. */
+.root.coloured-title-bar {
+	-bf-header: #1f45c7;
+}
+
+/* The header's one row: the logo and the name, the menus, and the tool bar on the right */
+.app-header-row {
+	-fx-padding: 8px 4px 8px 16px;
+}
+
+.app-brand {
+	-fx-padding: 0 14px 0 0;
+}
+
+.app-brand > .app-name {
+	-fx-text-fill: -bf-header-text;
+	-fx-font-size: 22px;
+	-fx-font-weight: bold;
+}
+
+.app-header .menu-bar {
+	-fx-padding: 0;
+}
+
+.app-header .tool-bar {
+	-fx-padding: 0 12px 0 8px;
+}
+
+.menu-bar {
+	-fx-background-color: -bf-header;
+	-fx-background-insets: 0;
+	-fx-border-width: 0;
+	-fx-padding: 4px 8px 0 8px;
+}
+
+.menu-bar > .container > .menu-button {
+	-fx-background-color: transparent;
+	-fx-background-radius: 6px;
+	-fx-border-color: transparent;
+	-fx-border-width: 0;
+	-fx-padding: 4px 10px;
+}
+
+.menu-bar > .container > .menu-button > .label {
+	-fx-text-fill: -bf-header-text;
+}
+
+.menu-bar > .container > .menu-button:hover,
+.menu-bar > .container > .menu-button:focused,
+.menu-bar > .container > .menu-button:showing {
+	-fx-background-color: -bf-header-control-hover;
+}
+
+.tool-bar {
+	-fx-background-color: -bf-header;
+	-fx-background-insets: 0;
+	-fx-padding: 6px 12px 10px 12px;
+	-fx-spacing: 8px;
+	-fx-border-width: 0;
+	-fx-effect: null;
+}
+
+.tool-bar .button,
+.tool-bar .toggle-button {
+	-fx-background-color: -bf-header-control;
+	-fx-border-color: -bf-header-border;
+	-fx-border-radius: 6px;
+	-fx-background-radius: 6px;
+	-fx-text-fill: -bf-header-text;
+	-fx-padding: 6px 14px;
+}
+
+.tool-bar .button:hover,
+.tool-bar .toggle-button:hover {
+	-fx-background-color: -bf-header-control-hover;
+}
+
+.tool-bar .button:disabled {
+	-fx-opacity: 0.45;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Buttons and other controls                                                 */
+/* -------------------------------------------------------------------------- */
+
+.button,
+.toggle-button,
+.combo-box-base,
+.choice-box,
+.menu-button,
+.split-menu-button {
+	-fx-background-color: -bf-control;
+	-fx-background-insets: 0;
+	-fx-background-radius: 6px;
+	-fx-border-color: -bf-border-strong;
+	-fx-border-radius: 6px;
+	-fx-text-fill: -bf-text;
+	-fx-padding: 5px 12px;
+}
+
+.combo-box-base,
+.choice-box {
+	-fx-padding: 1px 2px;
+}
+
+.button:hover,
+.toggle-button:hover,
+.combo-box-base:hover,
+.choice-box:hover,
+.menu-button:hover {
+	-fx-background-color: -bf-control-hover;
+}
+
+.button:pressed,
+.toggle-button:pressed,
+.toggle-button:selected {
+	-fx-background-color: -bf-control-pressed;
+}
+
+.button:focused,
+.toggle-button:focused,
+.combo-box-base:focused,
+.choice-box:focused,
+.menu-button:focused {
+	-fx-border-color: -bf-accent;
+	-fx-border-width: 1.5px;
+}
+
+/* The main action: blue */
+.button:default {
+	-fx-background-color: -bf-accent;
+	-fx-border-color: -bf-accent;
+	-fx-text-fill: #ffffff;
+	-fx-font-weight: bold;
+}
+
+.button:default:hover {
+	-fx-background-color: -bf-accent-hover;
+}
+
+.button:default:pressed {
+	-fx-background-color: -bf-accent-pressed;
+}
+
+.button:default:focused {
+	-fx-border-color: -bf-accent-text;
+}
+
+.combo-box-base > .arrow-button > .arrow,
+.choice-box > .open-button > .arrow,
+.menu-button > .arrow-button > .arrow {
+	-fx-background-color: -bf-muted;
+}
+
+.text-field,
+.text-area,
+.password-field {
+	-fx-background-color: -bf-field;
+	-fx-background-insets: 0;
+	-fx-background-radius: 6px;
+	-fx-border-color: -bf-border-strong;
+	-fx-border-radius: 6px;
+	-fx-text-fill: -bf-text;
+	-fx-prompt-text-fill: -bf-faint;
+	-fx-highlight-fill: -bf-accent;
+	-fx-highlight-text-fill: #ffffff;
+	-fx-padding: 5px 8px;
+}
+
+.text-area > .scroll-pane > .viewport,
+.text-area .content {
+	-fx-background-color: -bf-field;
+	-fx-background-radius: 6px;
+}
+
+.text-field:focused,
+.text-area:focused,
+.password-field:focused {
+	-fx-border-color: -bf-accent;
+	-fx-border-width: 1.5px;
+}
+
+.check-box > .box,
+.radio-button > .radio {
+	-fx-background-color: -bf-field;
+	-fx-border-color: -bf-border-strong;
+	-fx-border-radius: 4px;
+	-fx-background-radius: 4px;
+}
+
+.radio-button > .radio {
+	-fx-border-radius: 10px;
+	-fx-background-radius: 10px;
+}
+
+.check-box:selected > .box,
+.radio-button:selected > .radio {
+	-fx-background-color: -bf-accent;
+	-fx-border-color: -bf-accent;
+}
+
+.check-box:selected > .box > .mark,
+.radio-button:selected > .radio > .dot {
+	-fx-background-color: #ffffff;
+}
+
+.label,
+.check-box,
+.radio-button {
+	-fx-text-fill: -bf-text;
+}
+
+/* Plain text (Text nodes in a TextFlow, as in About and Import) is black unless told otherwise.
+ * Neither Text nor TextFlow has a style class, so they're matched by type. */
+TextFlow > Text {
+	-fx-fill: -bf-text;
+}
+
+/* A box with a heading on its border, like a fieldset ("Range" in Emboss, "Search options" in
+ * Find). The heading's background is the window's, so it cuts the border. */
+.group-box {
+	-fx-border-color: -bf-border-strong;
+	-fx-border-radius: 6px;
+}
+
+.group-box-title {
+	-fx-background-color: -bf-surface;
+	-fx-text-fill: -bf-muted;
+	-fx-padding: 0 5px 0 5px;
+}
+
+.hyperlink {
+	-fx-text-fill: -bf-accent-text;
+	-fx-underline: true;
+}
+
+/* Menus and context menus */
+.context-menu {
+	-fx-background-color: -bf-card;
+	-fx-background-radius: 8px;
+	-fx-border-color: -bf-border;
+	-fx-border-radius: 8px;
+	-fx-padding: 4px;
+	-fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.25), 14, 0, 0, 4);
+}
+
+.menu-item {
+	-fx-background-radius: 5px;
+	-fx-padding: 5px 14px;
+}
+
+.menu-item > .label {
+	-fx-text-fill: -bf-text;
+}
+
+.menu-item:focused {
+	-fx-background-color: -bf-accent;
+}
+
+.menu-item:focused > .label {
+	-fx-text-fill: #ffffff;
+}
+
+.menu-item:disabled > .label {
+	-fx-text-fill: -bf-faint;
+}
+
+.separator-menu-item > .line {
+	-fx-border-color: -bf-border transparent transparent transparent;
+}
+
+.tooltip {
+	-fx-background-color: #1b1f27;
+	-fx-background-radius: 6px;
+	-fx-text-fill: #ffffff;
+	-fx-font-size: 12px;
+	-fx-padding: 6px 10px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tabs: flat, the selected tab underlined in blue                            */
+/* -------------------------------------------------------------------------- */
+
+.tab-pane > .tab-header-area {
+	-fx-padding: 0 8px;
+}
+
+.tab-pane > .tab-header-area > .tab-header-background {
+	-fx-background-color: -bf-surface;
+	-fx-border-color: transparent transparent -bf-border transparent;
+}
+
+.tab-pane:bottom > .tab-header-area > .tab-header-background {
+	-fx-border-color: -bf-border transparent transparent transparent;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab {
+	-fx-background-color: transparent;
+	-fx-background-insets: 0;
+	-fx-background-radius: 0;
+	-fx-border-color: transparent;
+	-fx-border-width: 0 0 2px 0;
+	-fx-padding: 6px 12px;
+}
+
+.tab-pane:bottom > .tab-header-area > .headers-region > .tab {
+	-fx-border-width: 2px 0 0 0;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
+	-fx-text-fill: -bf-muted;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:hover > .tab-container > .tab-label {
+	-fx-text-fill: -bf-text;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected {
+	-fx-border-color: -bf-accent;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
+	-fx-text-fill: -bf-text;
+	-fx-font-weight: bold;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab > .tab-container > .focus-indicator {
+	-fx-border-color: transparent;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab > .tab-container > .tab-close-button {
+	-fx-background-color: -bf-muted;
+}
+
+.tab-pane > .tab-content-area {
+	-fx-background-color: -bf-surface;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Lists, tables, split panes and scroll bars                                 */
+/* -------------------------------------------------------------------------- */
+
+.list-view,
+.table-view,
+.tree-view {
+	-fx-background-color: -bf-card;
+	-fx-background-insets: 0;
+	-fx-border-color: -bf-border;
+	-fx-border-radius: 6px;
+	-fx-background-radius: 6px;
+	-fx-padding: 2px;
+}
+
+.list-cell,
+.tree-cell {
+	-fx-background-color: transparent;
+	-fx-text-fill: -bf-text;
+	-fx-padding: 5px 8px;
+}
+
+.list-cell:filled:hover,
+.tree-cell:filled:hover {
+	-fx-background-color: -bf-control-hover;
+}
+
+.list-cell:filled:selected,
+.tree-cell:filled:selected {
+	-fx-background-color: -bf-accent;
+	-fx-background-radius: 4px;
+	-fx-text-fill: #ffffff;
+}
+
+.list-view:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected {
+	-fx-background-color: -bf-accent;
+}
+
+.table-view .column-header,
+.table-view .column-header-background,
+.table-view .filler {
+	-fx-background-color: -bf-panel;
+	-fx-border-color: transparent;
+}
+
+.table-view .column-header .label {
+	-fx-text-fill: -bf-muted;
+	-fx-font-weight: bold;
+}
+
+.split-pane {
+	-fx-background-color: -bf-surface;
+	-fx-background-insets: 0;
+	-fx-padding: 0;
+}
+
+/* The divider shows as a thin line, but it can be grabbed over 7 pixels. JavaFX takes the
+ * divider's thickness from its left and right padding, also when it runs across (between the
+ * document and the console), so the padding is the same for both. */
+.split-pane > .split-pane-divider {
+	-fx-background-color: transparent, -bf-border;
+	-fx-background-insets: 0, 0 3px 0 3px;
+	-fx-padding: 0 3.5px 0 3.5px;
+}
+
+.split-pane:vertical > .split-pane-divider {
+	-fx-background-insets: 0, 3px 0 3px 0;
+}
+
+.split-pane > .split-pane-divider:hover {
+	-fx-background-color: transparent, -bf-accent;
+}
+
+.scroll-pane {
+	-fx-background-color: transparent;
+	-fx-background-insets: 0;
+	-fx-padding: 0;
+}
+
+.scroll-pane > .viewport {
+	-fx-background-color: transparent;
+}
+
+.scroll-bar {
+	-fx-background-color: transparent;
+	-fx-background-insets: 0;
+	-fx-padding: 2px;
+}
+
+.scroll-bar > .thumb {
+	-fx-background-color: -bf-scrollbar;
+	-fx-background-insets: 0;
+	-fx-background-radius: 6px;
+}
+
+.scroll-bar > .track,
+.scroll-bar > .increment-button,
+.scroll-bar > .decrement-button {
+	-fx-background-color: transparent;
+	-fx-border-color: transparent;
+}
+
+.scroll-bar > .increment-button > .increment-arrow,
+.scroll-bar > .decrement-button > .decrement-arrow {
+	-fx-background-color: transparent;
+	-fx-padding: 0 2px;
+}
+
+.progress-bar > .bar {
+	-fx-background-color: -bf-accent;
+	-fx-background-radius: 5px;
+	-fx-background-insets: 0;
+}
+
+.progress-bar > .track {
+	-fx-background-color: -bf-border;
+	-fx-background-radius: 5px;
+	-fx-background-insets: 0;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dialogs                                                                    */
+/* -------------------------------------------------------------------------- */
+
+.dialog-pane {
+	-fx-background-color: -bf-card;
+}
+
+.dialog-pane > .header-panel {
+	-fx-background-color: -bf-panel;
+	-fx-border-color: transparent transparent -bf-border transparent;
+	-fx-padding: 14px 16px;
+}
+
+.dialog-pane > .header-panel .label {
+	-fx-text-fill: -bf-text;
+	-fx-font-size: 15px;
+	-fx-font-weight: bold;
+}
+
+.dialog-pane > .content {
+	-fx-padding: 16px;
+}
+
+.dialog-pane > .content.label {
+	-fx-text-fill: -bf-text;
+}
+
+.dialog-pane > .button-bar > .container {
+	-fx-padding: 10px 16px 14px 16px;
+}

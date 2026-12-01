@@ -74,6 +74,9 @@ public class MainFx extends Application {
 
 		// Follows the computer's dark mode (checked at startup), for this window and all dialogs.
 		Theme.install();
+		CopySupport.install();
+		// On Windows, title bars that match the app (dark in dark mode, blue on Windows 11).
+		WindowsTitleBar.install(primaryStage);
 		primaryStage.setTitle("Brailleify");
 		primaryStage.getIcons().add(new Image(this.getClass().getResourceAsStream("resource-files/icon.png")));
 		Screen screen = Screen.getPrimary();
@@ -90,6 +93,8 @@ public class MainFx extends Application {
 
 		primaryStage.setScene(scene);
 		primaryStage.show();
+		// On macOS, the blue header reaches under the title bar, as in Docker Desktop.
+		MacTitleBar.apply(primaryStage);
 		
 		MainController controller = fxmlLoader.<MainController>getController();
 		Optional<StartupDetails> args = StartupDetails.parse(getParameters().getRaw().toArray(new String[]{}));
@@ -111,6 +116,17 @@ public class MainFx extends Application {
 		});
 	}
 	
+	/**
+	 * Ends the program when the main window has closed. The DAISY Pipeline, once started, keeps
+	 * threads of its own running, and they would otherwise keep the program running without a
+	 * window, until it was force quit.
+	 */
+	@Override
+	public void stop() {
+		logger.info("Quitting.");
+		System.exit(0);
+	}
+
 	private static List<File> listFiles(File dir) {
 		List<File> files = new ArrayList<>();
 		for (File f : dir.listFiles(f->f.isDirectory())) {

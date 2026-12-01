@@ -1,21 +1,29 @@
 package application.ui.validation;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 import org.daisy.streamline.api.validity.ValidationReport;
 import org.daisy.streamline.api.validity.ValidatorMessage;
 
 import application.l10n.Messages;
+import application.ui.CopySupport;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.VBox;
 
@@ -48,6 +56,20 @@ public class ValidationController extends VBox {
 	}
 	
 	@FXML void initialize() {
+		// The problems can be copied: select one or more and press Ctrl+C (Cmd+C on a Mac) or
+		// choose Edit > Copy, or right-click and choose Copy or Copy all.
+		listView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+		CopySupport.setCopyAction(listView, this::copySelected);
+		MenuItem copy = new MenuItem(Messages.MENU_ITEM_COPY.localize());
+		copy.setOnAction(ev -> copySelected());
+		MenuItem copyAll = new MenuItem(Messages.MENU_ITEM_COPY_ALL_PROBLEMS.localize());
+		copyAll.setOnAction(ev -> copyAll());
+		ContextMenu menu = new ContextMenu(copy, copyAll);
+		menu.setOnShowing(ev -> {
+			copy.setDisable(listView.getSelectionModel().getSelectedItems().isEmpty());
+			copyAll.setDisable(listView.getItems().isEmpty());
+		});
+		listView.setContextMenu(menu);
 		listView.setCellFactory(v-> new ListCell<ValidatorMessageAdapter>(){
 			private ImageView imageView = new ImageView();
 			@Override
@@ -118,6 +140,32 @@ public class ValidationController extends VBox {
 		});
 	}
 	
+	/**
+	 * Copies the selected problems to the clipboard, one per line.
+	 * @return the copied text, empty if nothing is selected
+	 */
+	public String copySelected() {
+		return copy(listView.getSelectionModel().getSelectedItems());
+	}
+
+	/**
+	 * Copies all the problems to the clipboard, one per line.
+	 * @return the copied text
+	 */
+	public String copyAll() {
+		return copy(listView.getItems());
+	}
+
+	private static String copy(List<ValidatorMessageAdapter> items) {
+		String text = items.stream().map(ValidatorMessageAdapter::getText).collect(Collectors.joining(System.lineSeparator()));
+		if (!text.isEmpty()) {
+			ClipboardContent content = new ClipboardContent();
+			content.putString(text);
+			Clipboard.getSystemClipboard().setContent(content);
+		}
+		return text;
+	}
+
 	/**
 	 * Removes all items.
 	 */

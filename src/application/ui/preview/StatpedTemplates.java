@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -43,6 +44,35 @@ public final class StatpedTemplates implements ConfigurationsProvider {
 	 */
 	public static Map<String, Object> settingsFor(Route route) {
 		return new LinkedHashMap<>(PipelineOptions.defaults(route));
+	}
+
+	/**
+	 * Returns true if a file of this name is converted with the DAISY Pipeline (Statped's
+	 * settings: Word, ODT and XHTML), false if it's converted with Dotify.
+	 *
+	 * @param fileName the file name
+	 * @return true for the DAISY Pipeline
+	 */
+	public static boolean isConvertedWithPipeline(String fileName) {
+		return PipelineOptions.routeFor(fileName, null).isPresent();
+	}
+
+	/**
+	 * Gets Statped's settings for a file that is converted with the DAISY Pipeline.
+	 *
+	 * @param fileName the file name
+	 * @return the settings, or nothing if the file is converted with Dotify
+	 */
+	public static Optional<Map<String, Object>> settingsForFile(String fileName) {
+		return PipelineOptions.routeFor(fileName, null).map(StatpedTemplates::settingsFor);
+	}
+
+	/**
+	 * @param key a template's key
+	 * @return true if it's one of these templates
+	 */
+	public static boolean isStatpedTemplate(String key) {
+		return key != null && key.startsWith(KEY_PREFIX);
 	}
 
 	private final Set<ConfigurationDetails> details;

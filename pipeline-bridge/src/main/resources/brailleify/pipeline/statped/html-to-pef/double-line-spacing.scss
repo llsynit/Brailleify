@@ -23,3 +23,10 @@
 .pef-titlepage {
 	line-height: 1;
 }
+
+/* Depth 1 headings (h1, and h2 inside a part) and their ⠉ underline stay as with single line
+ * spacing.
+ */
+h1, *[epub|type~="part"] h2 {
+	line-height: 1;
+}

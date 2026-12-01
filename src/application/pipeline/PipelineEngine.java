@@ -59,6 +59,8 @@ public final class PipelineEngine {
 	public enum Route {
 		/** ODT through DAISY XML, with the Pipeline's dtbook-to-pef script (luisterpunt-bulktool). */
 		ODT("odt"),
+		/** Word (.docx) through DAISY XML, with the Pipeline's word-to-dtbook and dtbook-to-pef scripts. */
+		DOCX("docx"),
 		/** HTML with Statped's preparation and the Pipeline's html-to-pef script (bok_to_pef). */
 		HTML("html");
 

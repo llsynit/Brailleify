@@ -1,37 +1,50 @@
-/* The dark look, used when the computer's dark mode is on (see Theme.java). JavaFX's own
- * controls take their colours from these few values; the app's own colours are in main.css and
- * dotify.css, under ".dark".
+/* The dark look, used when the computer's dark mode is on (see Theme.java). It's added after
+ * style.css and changes only the named colours: a royal blue header over a near-black, navy-tinted
+ * window, with blue for the main action and links.
  */
 .root {
-	-fx-base: #3a3b3f;
-	-fx-background: #2a2b2e;
-	-fx-control-inner-background: #232427;
-	-fx-control-inner-background-alt: #2a2b2e;
-	-fx-accent: #4c8dff;
-	-fx-focus-color: #4c8dff;
-	-fx-faint-focus-color: #4c8dff33;
-	-fx-default-button: #2f5fb3;
-	-fx-selection-bar-non-focused: #4a4b50;
+	-bf-header: linear-gradient(to right, #142a8f, #1d3bb5);
+	-bf-header-text: #ffffff;
+	-bf-header-control: rgba(255, 255, 255, 0.10);
+	-bf-header-control-hover: rgba(255, 255, 255, 0.20);
+	-bf-header-border: rgba(255, 255, 255, 0.22);
+
+	-bf-surface: #16181d;
+	-bf-panel: #0f1115;
+	-bf-card: #1c1f26;
+	-bf-field: #12141a;
+	-bf-border: #2a2e37;
+	-bf-border-strong: #3a404c;
+
+	-bf-text: #e8eaef;
+	-bf-muted: #a3aab8;
+	-bf-faint: #6f7786;
+
+	-bf-control: #23262e;
+	-bf-control-hover: #2c3039;
+	-bf-control-pressed: #343944;
+
+	-bf-accent: #2f6ff2;
+	-bf-accent-hover: #4a83f5;
+	-bf-accent-pressed: #2459cc;
+	-bf-accent-text: #6f9fff;
+	-bf-accent-soft: #1b2a4d;
+	-bf-danger: #e5484d;
+	-bf-danger-text: #ff7a6b;
+	-bf-warning-text: #f2b84b;
+	-bf-success: #3ccf9a;
+	-bf-banner: #12204a;
+	-bf-banner-border: #1f3577;
+	-bf-banner-saved: #10291f;
+	-bf-banner-saved-border: #1d4a37;
+	-bf-changed: #1d3358;
+	-bf-scrollbar: #3a404c;
 }
 
-.menu-bar {
-	-fx-background-color: #2f3033;
-}
-
-.tool-bar {
-	-fx-background-color: #2f3033;
-}
-
-.tab-pane > .tab-header-area > .tab-header-background {
-	-fx-background-color: #2a2b2e;
-}
-
-.split-pane {
-	-fx-background-color: #2a2b2e;
-}
-
-.text-field:focused, .text-area:focused {
-	-fx-highlight-fill: #4c8dff;
+/* On macOS and Windows 11: the header and the title bar the same flat blue (MacTitleBar.java,
+ * WindowsTitleBar.java) */
+.root.dark.coloured-title-bar {
+	-bf-header: #18329f;
 }
 
 /* The braille preview shows paper, so it stays light, including the form fields on its page
@@ -42,4 +55,9 @@
 	-fx-control-inner-background: #ffffff;
 	-fx-control-inner-background-alt: #f9f9f9;
 	-fx-text-base-color: #000000;
+	-bf-field: #ffffff;
+	-bf-text: #000000;
+	-bf-control: #ececec;
+	-bf-control-hover: #e2e2e2;
+	-bf-border-strong: #a9a9a9;
 }

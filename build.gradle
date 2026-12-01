@@ -130,6 +130,9 @@ dependencies {
 		exclude module: 'Saxon-HE'
 	}
 	implementation 'com.googlecode.ajui:ajui:1.0.0'
+	// JNA: liblouis brings 5.2.0, which has no native library for Apple Silicon. Also used to
+	// draw the header under the macOS title bar (application.ui.MacTitleBar).
+	implementation 'net.java.dev.jna:jna:5.14.0'
 
 	implementation 'org.daisy.dotify:dotify.api:5.0.7'
 	implementation 'org.daisy.streamline:streamline-api:1.6.0'

@@ -61,7 +61,7 @@
             </StackPane>
             <StackPane styleClass="optionsGroup" HBox.hgrow="ALWAYS">
                <children>
-                  <StackPane style="-fx-border-color: #ccc;">
+                  <StackPane styleClass="group-box">
                      <children>
                         <VBox spacing="10.0">
                            <children>
@@ -74,7 +74,7 @@
                         <Insets top="9.0" />
                      </StackPane.margin>
                   </StackPane>
-                  <Label style="-fx-background-color: #f4f4f4;" text="%label-search-options" StackPane.alignment="TOP_LEFT">
+                  <Label styleClass="group-box-title" text="%label-search-options" StackPane.alignment="TOP_LEFT">
                      <StackPane.margin>
                         <Insets left="10.0" />
                      </StackPane.margin>

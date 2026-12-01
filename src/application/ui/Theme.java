@@ -15,15 +15,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.DialogPane;
+import javafx.scene.layout.Region;
 import javafx.stage.Window;
 
 /**
- * Follows the computer's dark mode: when it's on at startup, every window and dialog gets the
- * dark style sheet ({@code resource-files/dark.css}), and the style class {@code dark} on its root,
- * which the app's own style sheets use for their dark colours.
+ * Gives every window and dialog Brailleify's look ({@code resource-files/style.css}): a blue
+ * header, flat controls and the app's colours, which are named colours (such as
+ * {@code -bf-accent}) that the other style sheets use. It follows the computer's dark mode: when
+ * it's on at startup, {@code resource-files/dark.css} is added, which changes those colours, and
+ * the root gets the style class {@code dark}.
  *
  * <p>JavaFX 21 can't tell whether dark mode is on, so the operating system is asked: macOS
  * ({@code defaults read -g AppleInterfaceStyle}) and Windows (the {@code AppsUseLightTheme}
@@ -33,21 +38,23 @@ import javafx.stage.Window;
 final class Theme {
 	private static final Logger logger = Logger.getLogger(Theme.class.getCanonicalName());
 	static final String DARK_CLASS = "dark";
+	private static final String STYLE_CSS = Theme.class.getResource("resource-files/style.css").toExternalForm();
 	private static final String DARK_CSS = Theme.class.getResource("resource-files/dark.css").toExternalForm();
+	private static boolean dark;
 
 	private Theme() {
 		throw new AssertionError("No instances.");
 	}
 
 	/**
-	 * Applies the dark look to all windows, now and later, if dark mode is on. Call it on the
+	 * Applies the look to all windows, now and later (dark if dark mode is on). Call it on the
 	 * JavaFX application thread before the first window is shown.
 	 */
 	static void install() {
-		if (!isDark()) {
-			return;
+		dark = isDark();
+		if (dark) {
+			logger.info("Dark mode is on; using the dark look.");
 		}
-		logger.info("Dark mode is on; using the dark look.");
 		Window.getWindows().forEach(Theme::apply);
 		Window.getWindows().addListener((ListChangeListener<Window>) change -> {
 			while (change.next()) {
@@ -56,9 +63,24 @@ final class Theme {
 		});
 	}
 
+	/**
+	 * Returns true if the dark look is used (dark mode was on when the look was applied).
+	 * @return true for the dark look
+	 */
+	static boolean usesDarkLook() {
+		return dark;
+	}
+
 	private static void apply(Window window) {
 		if (window.getScene() != null) {
 			apply(window.getScene());
+			// A dialog's message can be cut short (a known JavaFX problem), also because the
+			// dialog can be sized before its style is applied. Let it be as tall as its message
+			// needs, and size it again with the style.
+			if (window.getScene().getRoot() instanceof DialogPane) {
+				((DialogPane) window.getScene().getRoot()).setMinHeight(Region.USE_PREF_SIZE);
+				Platform.runLater(window::sizeToScene);
+			}
 		}
 		window.sceneProperty().addListener((o, ov, nv) -> {
 			if (nv != null) {
@@ -68,6 +90,12 @@ final class Theme {
 	}
 
 	private static void apply(Scene scene) {
+		if (!scene.getStylesheets().contains(STYLE_CSS)) {
+			scene.getStylesheets().add(STYLE_CSS);
+		}
+		if (!dark) {
+			return;
+		}
 		if (!scene.getStylesheets().contains(DARK_CSS)) {
 			scene.getStylesheets().add(DARK_CSS);
 		}

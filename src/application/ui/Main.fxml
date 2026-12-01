@@ -21,6 +21,9 @@
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
 
 <BorderPane fx:id="root" prefHeight="600.0" prefWidth="800.0" stylesheets="@main.css" xmlns="http://javafx.com/javafx/8.0.111" xmlns:fx="http://javafx.com/fxml/1" fx:controller="application.ui.MainController">
    <center>
@@ -54,7 +57,7 @@
                         <WebView fx:id="console" minHeight="-1.0" minWidth="-1.0" prefHeight="-1.0" prefWidth="-1.0" />
                      </center>
                      <top>
-                        <HBox alignment="TOP_RIGHT" spacing="5.0" style="-fx-border-style: hidden hidden solid hidden; -fx-border-color: #e0e0e0;" BorderPane.alignment="CENTER">
+                        <HBox alignment="TOP_RIGHT" spacing="5.0" styleClass="console-toolbar" BorderPane.alignment="CENTER">
                            <children>
                               <ToggleButton fx:id="scrollLockButton" accessibleText="%accessible-text-scroll-lock" mnemonicParsing="false" selected="false">
                                  <font>
@@ -84,9 +87,22 @@
       </SplitPane>
    </center>
    <top>
-      <VBox>
+      <VBox styleClass="app-header">
       <children>
-      <MenuBar fx:id="topMenuBar" BorderPane.alignment="CENTER" useSystemMenuBar="false">
+      <!-- One row, as in Docker Desktop: the logo and the name, the menus, and the tool bar on the
+           right. If the window is too narrow, the tool bar puts the buttons that don't fit
+           behind a » button. -->
+      <HBox styleClass="app-header-row" alignment="CENTER_LEFT">
+      <children>
+      <HBox styleClass="app-brand" alignment="CENTER_LEFT" spacing="10.0" minWidth="-Infinity">
+         <children>
+            <ImageView fitHeight="34.0" fitWidth="34.0" preserveRatio="true" smooth="true" accessibleText="Brailleify">
+               <image><Image url="@resource-files/icon.png" /></image>
+            </ImageView>
+            <Label styleClass="app-name" text="Brailleify" />
+         </children>
+      </HBox>
+      <MenuBar fx:id="topMenuBar" useSystemMenuBar="false" minWidth="-Infinity">
         <menus>
           <Menu mnemonicParsing="false" text="%menu-item-file">
             <items>
@@ -136,6 +152,12 @@
           </Menu>
           <Menu mnemonicParsing="false" text="%menu-item-edit">
             <items>
+                  <MenuItem mnemonicParsing="false" onAction="#copy" text="%menu-item-copy">
+                     <accelerator>
+                        <KeyCodeCombination alt="UP" code="C" control="UP" meta="UP" shift="UP" shortcut="DOWN" />
+                     </accelerator>
+                  </MenuItem>
+                  <SeparatorMenuItem mnemonicParsing="false" />
                   <MenuItem mnemonicParsing="false" onAction="#openFindDialog" text="%menu-item-find-replace">
                      <accelerator>
                         <KeyCodeCombination alt="UP" code="F" control="UP" meta="UP" shift="UP" shortcut="DOWN" />
@@ -235,6 +257,7 @@
           </Menu>
         </menus>
       </MenuBar>
+      <Region HBox.hgrow="ALWAYS" />
       <ToolBar fx:id="toolBar" accessibleText="%accessible-text-toolbar">
          <items>
             <Button fx:id="toolbarConvertButton" mnemonicParsing="false" onAction="#showImportDialog" text="%toolbar-convert" accessibleHelp="%tooltip-toolbar-convert">
@@ -248,6 +271,8 @@
             </Button>
          </items>
       </ToolBar>
+      </children>
+      </HBox>
       </children>
       </VBox>
    </top>
