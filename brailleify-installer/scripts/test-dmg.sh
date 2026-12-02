@@ -4,6 +4,8 @@
 #
 # Checks that the image is compressed, that the launcher and the bundled Java runtime have the
 # same architecture, and that the app starts and gets as far as loading its plugins.
+# It also converts a Word document with the bundled runtime (needs javac). REQUIRE_SIGNED=1 requires
+# a valid signature (ad hoc is enough), without which macOS says a downloaded app "is damaged".
 # An Intel image can be tested on Apple Silicon if Rosetta is installed.
 set -euo pipefail
 
@@ -56,11 +58,37 @@ if codesign --verify --deep --strict "$app" 2>/dev/null; then
 	case "$flags" in *runtime*) ;; *) fail "app is signed without the hardened runtime";; esac
 else
 	echo "signed: no"
+	if [ "${REQUIRE_SIGNED:-0}" = "1" ]; then
+		codesign --verify --deep --strict --verbose=2 "$app" || true
+		fail "the app has no valid signature"
+	fi
+fi
+if [ "${REQUIRE_SIGNED:-0}" = "1" ]; then
+	# The signature must survive being copied out of the image and marked as downloaded. (This
+	# can't check what macOS shows the user; only notarization avoids the warning.)
+	ditto "$app" "$work/copy.app"
+	xattr -w com.apple.quarantine "0083;00000000;Safari;" "$work/copy.app"
+	codesign --verify --deep --strict --verbose=2 "$work/copy.app" || fail "the signature isn't valid on a downloaded copy"
+	rm -rf "$work/copy.app"
+	echo "signature valid on a quarantined copy"
 fi
 if [ "${REQUIRE_NOTARIZED:-0}" = "1" ]; then
 	spctl --assess --type open --context context:primary-signature -v "$dmg" || fail "Gatekeeper rejects the image"
 	xcrun stapler validate "$dmg" || fail "no notarization ticket stapled to the image"
 	spctl --assess --type execute -v "$app" || fail "Gatekeeper rejects the app"
+fi
+
+# Convert a document with the signed runtime, which must be able to load liblouis.
+if command -v javac >/dev/null; then
+	here="$(cd "$(dirname "$0")" && pwd)"
+	mkdir -p "$work/smoke"
+	cp "$here/../../test/application/pipeline/resource-files/headings-and-lists.docx" "$work/smoke/"
+	javac --release 21 -cp "$app/Contents/Java/lib/*" -d "$work/smoke" "$here/SmokeConvert.java" || fail "could not compile SmokeConvert"
+	"$java" -cp "$work/smoke:$app/Contents/Java/lib/*" SmokeConvert "$work/smoke/headings-and-lists.docx" \
+		"$work/smoke/out.pef" >"$work/convert.log" 2>&1 || { tail -60 "$work/convert.log"; fail "conversion with the bundled runtime failed"; }
+	echo "conversion with the bundled runtime: ok"
+else
+	echo "conversion with the bundled runtime: skipped (no javac)"
 fi
 
 "$launcher" >"$log" 2>&1 &

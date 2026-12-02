@@ -2,6 +2,9 @@
 
 # What's new in Brailleify #
 
+# 1.0.1 #
+- The macOS app is signed ad hoc, so macOS shouldn't call it "damaged" after it's downloaded. It isn't notarized by Apple yet: the first time, allow it in System Settings > Privacy & Security ("Open Anyway")
+
 # 1.0 #
 
 ## Converting to braille ##

@@ -10,8 +10,8 @@
 # local Maven repository. The installers (brailleify-installer/) then package that build,
 # using the app version set by `version` in the root gradle.properties.
 #
-# Optional secrets for macOS signing and notarization (without them, the installers are
-# unsigned, and macOS blocks the app after it has been downloaded):
+# Optional secrets for macOS signing and notarization (without them, the app is signed ad hoc:
+# macOS warns that it can't verify it, and the user has to allow it in System Settings):
 #   MACOS_CERTIFICATE           base64 of a "Developer ID Application" certificate exported as .p12
 #   MACOS_CERTIFICATE_PASSWORD  password of the .p12
 #   APPLE_ID                    Apple ID of the developer account
@@ -109,9 +109,14 @@ jobs:
             echo "ORG_GRADLE_PROJECT_macNotaryProfile=brailleify-notary" >> "$GITHUB_ENV"
             echo "REQUIRE_NOTARIZED=1" >> "$GITHUB_ENV"
           fi
+      - name: Sign ad hoc
+        if: env.MACOS_CERTIFICATE == ''
+        run: echo "ORG_GRADLE_PROJECT_macSigningIdentity=-" >> "$GITHUB_ENV"
       - name: Build
         run: ./gradlew dmg -PtargetArch=${{ matrix.arch }}
       - name: Test
+        env:
+          REQUIRE_SIGNED: '1'
         run: scripts/test-dmg.sh build/distributions/*.dmg
       - uses: actions/upload-artifact@v7
         with:
@@ -209,7 +214,7 @@ jobs:
           if [ -z "$MAC_SIGNED" ]; then
             cat >> notes.md <<'EOF'
 
-          **The macOS app isn't signed by Apple yet.** The first time, macOS says it "can't be opened" or "is damaged". To open it anyway, open System Settings > Privacy & Security and choose "Open Anyway" next to Brailleify, or run this in Terminal after moving the app to Applications:
+          **The macOS app isn't notarized by Apple yet.** The first time, macOS says it can't verify it. Move the app to Applications, try to open it once, then open System Settings > Privacy & Security and choose "Open Anyway" next to Brailleify. If macOS still refuses, run this in Terminal:
 
               xattr -cr "/Applications/Brailleify.app"
           EOF
