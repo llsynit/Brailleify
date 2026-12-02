@@ -83,8 +83,10 @@ if command -v javac >/dev/null; then
 	here="$(cd "$(dirname "$0")" && pwd)"
 	mkdir -p "$work/smoke"
 	cp "$here/../../test/application/pipeline/resource-files/headings-and-lists.docx" "$work/smoke/"
-	javac --release 21 -cp "$app/Contents/Java/lib/*" -d "$work/smoke" "$here/SmokeConvert.java" || fail "could not compile SmokeConvert"
-	"$java" -cp "$work/smoke:$app/Contents/Java/lib/*" SmokeConvert "$work/smoke/headings-and-lists.docx" \
+	# -implicit:none: the app's jar also has its sources, which javac would otherwise compile here.
+	# PipelineEngine looks for its jars next to where it was loaded from, so use the installed one.
+	javac -implicit:none --release 21 -cp "$app/Contents/Java/lib/*" -d "$work/smoke" "$here/SmokeConvert.java" || fail "could not compile SmokeConvert"
+	"$java" -cp "$app/Contents/Java/lib/*:$work/smoke" SmokeConvert "$work/smoke/headings-and-lists.docx" \
 		"$work/smoke/out.pef" >"$work/convert.log" 2>&1 || { tail -60 "$work/convert.log"; fail "conversion with the bundled runtime failed"; }
 	echo "conversion with the bundled runtime: ok"
 else
