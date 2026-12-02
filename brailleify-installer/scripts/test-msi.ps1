@@ -2,7 +2,8 @@
 # Usage: powershell -File scripts\test-msi.ps1 build\distributions\brailleify-<version>-windows-x64.msi
 #
 # Installs the package silently, checks the installed files, starts the app with the bundled
-# runtime and through the installed brailleify.exe, then uninstalls it again.
+# runtime and through the installed brailleify.exe, converts a Word document with the bundled
+# runtime (needs javac), then uninstalls it again.
 # Needs an administrator prompt (as on GitHub's Windows runners).
 param(
 	[Parameter(Mandatory = $true)][string]$Msi,
@@ -85,6 +86,29 @@ if ($title) { Write-Host "window: $title" } else { Write-Host 'window: (none rep
 & $running | Stop-Process -Force
 if (-not $launcher.HasExited) { Stop-Process -Id $launcher.Id -Force -ErrorAction SilentlyContinue }
 Write-Host 'started with brailleify.exe'
+
+# 3. Convert a Word document, which uses the DAISY Pipeline and its native liblouis.
+if (-not (Get-Command javac -ErrorAction SilentlyContinue)) { Fail 'javac is needed to test a conversion' }
+$smoke = Join-Path $work 'smoke'
+New-Item -ItemType Directory $smoke | Out-Null
+Copy-Item (Join-Path $PSScriptRoot '..\..\test\application\pipeline\resource-files\headings-and-lists.docx') $smoke
+$lib = Join-Path $dir 'lib\*'
+# -implicit:none: the app's jar also has its sources, which javac would otherwise compile here.
+& javac -implicit:none --release 21 -cp $lib -d $smoke (Join-Path $PSScriptRoot 'SmokeConvert.java')
+if ($LASTEXITCODE -ne 0) { Fail 'could not compile SmokeConvert' }
+$convertOut = Join-Path $work 'convert.out'
+$convertErr = Join-Path $work 'convert.err'
+$docx = Join-Path $smoke 'headings-and-lists.docx'
+$pef = Join-Path $smoke 'out.pef'
+$convert = Start-Process $java -ArgumentList '-cp', "`"$lib;$smoke`"", 'SmokeConvert', "`"$docx`"", "`"$pef`"" `
+	-RedirectStandardOutput $convertOut -RedirectStandardError $convertErr -PassThru
+if (-not (Wait-For { $convert.HasExited } 300)) { Stop-Process -Id $convert.Id -Force }
+Start-Sleep -Seconds 1
+if (-not (Select-String -Path $convertOut -Pattern '^CONVERTED' -Quiet)) {
+	Get-Content $convertOut, $convertErr -Tail 60 -ErrorAction SilentlyContinue
+	Fail 'conversion with the bundled runtime failed'
+}
+Write-Host 'conversion with the bundled runtime: ok'
 
 # Uninstall
 $uninstallLog = Join-Path $work 'uninstall.log'

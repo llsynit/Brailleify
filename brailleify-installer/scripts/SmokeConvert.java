@@ -5,7 +5,7 @@ import java.util.Map;
 import application.pipeline.PipelineEngine;
 
 /**
- * Used by test-dmg.sh: converts a Word document to braille with the installed app's own jars and
+ * Used by test-dmg.sh and test-msi.ps1: converts a Word document to braille with the installed app's own jars and
  * Java runtime, to check that the runtime can load the native libraries (liblouis) when signed.
  * Arguments: the .docx file and the PEF file to write.
  */
