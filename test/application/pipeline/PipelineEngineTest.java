@@ -286,6 +286,25 @@ public class PipelineEngineTest {
 		assertTrue(body, body.contains("type=\"ol\"") && !body.matches("(?s).*type=\"ol\"[^>]*start=\"[2-9].*"));
 	}
 
+	/**
+	 * A Word document isn't left open after it has been converted: on Windows that kept Word from
+	 * saving it. Checked with lsof, so only where lsof is available (macOS, Linux).
+	 */
+	@Test
+	public void leavesTheWordDocumentClosed() throws Exception {
+		Assume.assumeTrue("lsof isn't available", new File("/usr/sbin/lsof").canExecute() || new File("/usr/bin/lsof").canExecute());
+		File docx = File.createTempFile("brailleify-closed-", ".docx");
+		docx.deleteOnExit();
+		Files.copy(resource("headings-and-lists.docx").toPath(), docx.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		convert(Route.DOCX, docx, new LinkedHashMap<>(), new ArrayList<>());
+		Process lsof = new ProcessBuilder("lsof", "-p", String.valueOf(ProcessHandle.current().pid()))
+				.redirectErrorStream(true).start();
+		String open = new String(lsof.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+		lsof.waitFor();
+		String lines = java.util.Arrays.stream(open.split("\n")).filter(l -> l.contains(docx.getName())).collect(java.util.stream.Collectors.joining("\n"));
+		assertTrue("the Word document is still open after converting: " + lines, lines.isEmpty());
+	}
+
 	@Test
 	public void convertsWordToValidPef() throws Exception {
 		List<String> messages = new ArrayList<>();

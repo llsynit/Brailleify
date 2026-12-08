@@ -3,6 +3,7 @@
 # What's new in Brailleify #
 
 # 1.0.1 #
+- Windows: after converting a Word document, Word can save it again ("Word kan ikke fullføre lagringen"). Brailleify kept the document open, so Word couldn't replace it, and Brailleify then couldn't see the change either
 - The macOS app is signed ad hoc, so macOS shouldn't call it "damaged" after it's downloaded. It isn't notarized by Apple yet: the first time, allow it in System Settings > Privacy & Security ("Open Anyway")
 
 # 1.0 #

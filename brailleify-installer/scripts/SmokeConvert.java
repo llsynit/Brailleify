@@ -17,6 +17,14 @@ public class SmokeConvert {
 			PipelineEngine.getInstance().convert(PipelineEngine.Route.DOCX, new File(args[0]), pef,
 					Map.of("braille-code", "(liblouis-table:\"no-no-g0.utb\")"), m -> {}, null, log -> {});
 			status = Files.readString(pef.toPath()).contains("⠁") ? 0 : 1;
+			// The document must not be left open: on Windows an open file can't be renamed or
+			// replaced, and Word then can't save it.
+			File doc = new File(args[0]);
+			File moved = new File(args[0] + ".moved");
+			if (!doc.renameTo(moved) || !moved.renameTo(doc)) {
+				System.out.println("The document is still open after converting");
+				status = 1;
+			}
 		} catch (Throwable e) {
 			e.printStackTrace();
 		}

@@ -145,9 +145,58 @@ public final class PipelineConverter {
 			throw new IOException(message + (file != null ? "\nLog: " + file : ""), e);
 		} finally {
 			thread.setContextClassLoader(oldContext);
+			releaseCachedZip(source);
 			if (work != null) {
 				deleteRecursively(work);
 			}
+		}
+	}
+
+	/**
+	 * Closes Java's cached copy of the document, if it's a zip (Word .docx, ODT). The Pipeline's
+	 * word-to-dtbook reads a Word document's parts through jar: URLs, and Java keeps such a zip
+	 * open for later use. On Windows an open file can't be replaced, so Word could no longer save
+	 * the document after it had been converted ("Word kan ikke fullføre lagringen").
+	 */
+	static void releaseCachedZip(File file) {
+		if (file == null || !file.isFile() || !isZip(file)) {
+			return;
+		}
+		// The cache is keyed by how the file's address is spelled: file:/x, file:///x, and the path
+		// with links resolved (on macOS /var is /private/var) are different entries.
+		java.util.Set<String> spellings = new java.util.LinkedHashSet<>();
+		for (File f : new File[] {file.getAbsoluteFile(), canonical(file)}) {
+			String uri = f.toURI().toString(); // file:/path
+			spellings.add(uri);
+			spellings.add(uri.replaceFirst("^file:/+", "file:///"));
+		}
+		for (String spelling : spellings) {
+			try {
+				java.net.JarURLConnection connection = (java.net.JarURLConnection)
+						new java.net.URL("jar:" + spelling + "!/").openConnection();
+				connection.setUseCaches(true);
+				// The cached zip, if any (otherwise one just opened); closing it also removes it
+				// from the cache.
+				connection.getJarFile().close();
+			} catch (IOException | RuntimeException e) {
+				// Not a readable zip: nothing to release.
+			}
+		}
+	}
+
+	private static File canonical(File file) {
+		try {
+			return file.getCanonicalFile();
+		} catch (IOException e) {
+			return file.getAbsoluteFile();
+		}
+	}
+
+	private static boolean isZip(File file) {
+		try (InputStream in = new java.io.FileInputStream(file)) {
+			return in.read() == 'P' && in.read() == 'K';
+		} catch (IOException e) {
+			return false;
 		}
 	}
 
