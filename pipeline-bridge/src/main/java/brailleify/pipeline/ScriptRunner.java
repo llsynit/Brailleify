@@ -233,7 +233,11 @@ final class ScriptRunner {
 			int last = -1;
 			while (runner.isAlive()) {
 				last = report(accessor, last, jobOut);
-				progress.accept(accessor.getProgress().doubleValue());
+				try {
+					progress.accept(accessor.getProgress().doubleValue());
+				} catch (java.util.ConcurrentModificationException e) {
+					// As in report(): try again at the next poll.
+				}
 				try {
 					runner.join(POLL_INTERVAL_MS);
 				} catch (InterruptedException e) {
@@ -319,7 +323,17 @@ final class ScriptRunner {
 
 	/** Passes on the job's new messages, except debug and trace messages. Returns the last sequence number seen. */
 	private static int report(MessageAccessor accessor, int last, Consumer<String> out) {
-		for (Message m : accessor.createFilter().greaterThan(last).getMessages()) {
+		List<Message> messages;
+		try {
+			// Copied first: the job adds messages from its own thread, and the Pipeline's list
+			// isn't safe to read while that happens.
+			messages = new ArrayList<>(accessor.createFilter().greaterThan(last).getMessages());
+		} catch (java.util.ConcurrentModificationException e) {
+			// Read at the same moment as the job added one. Try again at the next poll; after the
+			// job has ended, all messages are read once more.
+			return last;
+		}
+		for (Message m : messages) {
 			if (m.getLevel() != Message.Level.DEBUG && m.getLevel() != Message.Level.TRACE && m.getText() != null) {
 				out.accept(m.getText());
 			}

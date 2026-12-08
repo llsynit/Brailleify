@@ -19,6 +19,7 @@
 - **Watch source** isn't shown for XHTML books and ODT documents, which are only converted when you click the button
 
 ## Other changes ##
+- Fixed: a conversion could fail now and then with "ConcurrentModificationException" while Brailleify read the DAISY Pipeline's progress messages
 - Windows: Word can save a document after Brailleify has converted it (Brailleify no longer keeps it open), and Brailleify then says that the document has changed
 - The macOS app is signed ad hoc, so macOS doesn't call it "damaged" after it's downloaded. It isn't notarized by Apple yet: the first time, allow it in System Settings > Privacy & Security ("Open Anyway")
 - Brailleify asks whether to save the braille before closing a converted document or quitting, if the braille isn't saved. `File/Close` and Ctrl+F4 now also ask before closing a document with unsaved changes, as the tab's close button already did
